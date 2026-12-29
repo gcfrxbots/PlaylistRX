@@ -50,16 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.playlistrx.app.BuildConfig
-import com.playlistrx.app.domain.AppSettings
-import com.playlistrx.app.domain.UpdateSettings
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
-import com.playlistrx.app.ui.components.RxToggleRow
-import com.playlistrx.app.ui.components.formatRelativeTime
+import com.playlistrx.app.ui.components.UpdatesPanel
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
 import com.playlistrx.app.ui.theme.RxCanvas
@@ -78,9 +75,7 @@ import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
 import com.playlistrx.app.ui.theme.WeightModerate
 import com.playlistrx.app.ui.theme.WeightModerateWash
-import com.playlistrx.app.ui.theme.WeightZero
-import com.playlistrx.app.updater.RemoteVersionInfo
-import com.playlistrx.app.updater.UpdateCheckResult
+import com.playlistrx.app.updater.UpdateUiState
 
 private val CLIENT_ID_HEX_REGEX = Regex("^[a-fA-F0-9]{32}$")
 
@@ -91,12 +86,12 @@ fun AuthScreen(
     initialRedirectUri: String,
     isBusy: Boolean,
     errorMessage: String?,
-    updateState: UpdateCheckResult,
-    updateSettings: UpdateSettings,
-    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    updateState: UpdateUiState,
+    onSelectUpdateBranch: (String) -> Unit,
     onCheckUpdates: () -> Unit,
-    onDownloadUpdate: (RemoteVersionInfo) -> Unit,
-    onInstallReadyApk: () -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onInstallUpdate: () -> Unit,
+    onOpenUnknownSourcesSettings: () -> Unit,
     onImportJson: (String) -> Boolean,
     onConnectClick: (clientId: String, redirectUri: String) -> Unit,
     onDismissError: () -> Unit
@@ -116,8 +111,7 @@ fun AuthScreen(
 
     val trimmedClientId = clientId.trim()
     val looksValidClientId = CLIENT_ID_HEX_REGEX.matches(trimmedClientId)
-    val hasPendingUpdate = updateState is UpdateCheckResult.Available ||
-        updateState is UpdateCheckResult.ReadyToInstall
+    val hasPendingUpdate = updateState.updateAvailable && !updateState.isDowngrade
 
     Column(
         modifier = Modifier
@@ -213,7 +207,8 @@ fun AuthScreen(
         Spacer(Modifier.height(18.dp))
 
         // Compact Update Available banner
-        if (updateState is UpdateCheckResult.Available) {
+        val remoteApp = updateState.manifest?.app
+        if (updateState.updateAvailable && !updateState.isDowngrade && remoteApp != null) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,11 +225,11 @@ fun AuthScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Update Available · v${updateState.remote.versionName}",
+                            text = "Update Available · v${remoteApp.versionName}",
                             style = MaterialTheme.typography.titleSmall.copy(color = RxInk)
                         )
                         Text(
-                            text = updateState.remote.releaseNotes.ifBlank {
+                            text = remoteApp.notes.ifBlank {
                                 "Tap to download and install from GitHub"
                             },
                             style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary),
@@ -681,18 +676,36 @@ fun AuthScreen(
             containerColor = RxSurface,
             contentColor = RxInk
         ) {
-            PreAuthSettingsSheet(
-                updateState = updateState,
-                updateSettings = updateSettings,
-                onUpdateSettings = onUpdateSettings,
-                onCheckUpdates = onCheckUpdates,
-                onDownloadUpdate = onDownloadUpdate,
-                onInstallReadyApk = onInstallReadyApk,
-                onOpenImportJson = {
-                    importDraft = ""
-                    showImportDialog = true
-                }
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                UpdatesPanel(
+                    state = updateState,
+                    onSelectBranch = onSelectUpdateBranch,
+                    onCheckNow = onCheckUpdates,
+                    onToggleAutoCheck = onToggleAutoCheck,
+                    onInstallUpdate = onInstallUpdate,
+                    onOpenUnknownSourcesSettings = onOpenUnknownSourcesSettings
+                )
+                RxDivider()
+                RxSectionHeader(
+                    title = "Pre-Auth Tools",
+                    subtitle = "Restore settings or load a Client ID from JSON"
+                )
+                RxSecondaryButton(
+                    text = "Import JSON / config.json",
+                    onClick = {
+                        importDraft = ""
+                        showImportDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 
@@ -736,163 +749,6 @@ fun AuthScreen(
             }
         )
     }
-}
-
-@Composable
-private fun PreAuthSettingsSheet(
-    updateState: UpdateCheckResult,
-    updateSettings: UpdateSettings,
-    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    onCheckUpdates: () -> Unit,
-    onDownloadUpdate: (RemoteVersionInfo) -> Unit,
-    onInstallReadyApk: () -> Unit,
-    onOpenImportJson: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            RxSectionHeader(
-                title = "App Updates (GitHub)",
-                subtitle = "Current: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                modifier = Modifier.weight(1f)
-            )
-            if (updateState is UpdateCheckResult.UpToDate) {
-                RxBadgeTag("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
-            }
-        }
-
-        RxToggleRow(
-            title = "Check for Updates Daily",
-            subtitle = "Last checked: ${formatRelativeTime(updateSettings.lastCheckedEpochMs)}",
-            checked = updateSettings.autoCheckDaily,
-            onCheckedChange = { c ->
-                onUpdateSettings { it.copy(updates = it.updates.copy(autoCheckDaily = c)) }
-            }
-        )
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier.weight(1f)) {
-                PreAuthTextField("Owner", updateSettings.repoOwner) { v ->
-                    onUpdateSettings { it.copy(updates = it.updates.copy(repoOwner = v)) }
-                }
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                PreAuthTextField("Repo", updateSettings.repoName) { v ->
-                    onUpdateSettings { it.copy(updates = it.updates.copy(repoName = v)) }
-                }
-            }
-        }
-        PreAuthTextField("Branch (e.g. main or dev)", updateSettings.branch) { v ->
-            onUpdateSettings { it.copy(updates = it.updates.copy(branch = v)) }
-        }
-
-        when (updateState) {
-            is UpdateCheckResult.Available -> {
-                Text(
-                    text = "New version v${updateState.remote.versionName} ready!",
-                    style = MaterialTheme.typography.titleSmall.copy(color = RxRedBright)
-                )
-                if (updateState.remote.releaseNotes.isNotBlank()) {
-                    Text(updateState.remote.releaseNotes, style = MaterialTheme.typography.bodySmall)
-                }
-                RxPrimaryButton(
-                    text = "Download & Install v${updateState.remote.versionName}",
-                    onClick = { onDownloadUpdate(updateState.remote) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            is UpdateCheckResult.Downloading -> {
-                Text(
-                    text = "Downloading v${updateState.remote.versionName}… ${(updateState.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                LinearProgressIndicator(
-                    progress = { updateState.progress.coerceIn(0.02f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                    color = RxRed,
-                    trackColor = RxSurfaceElevated
-                )
-            }
-            is UpdateCheckResult.ReadyToInstall -> {
-                RxPrimaryButton(
-                    text = "Install v${updateState.remote.versionName} APK",
-                    onClick = onInstallReadyApk,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            is UpdateCheckResult.Error -> {
-                Text(
-                    text = updateState.message,
-                    style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
-                )
-                RxSecondaryButton(
-                    text = "Retry Update Check",
-                    onClick = onCheckUpdates,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            is UpdateCheckResult.Checking -> {
-                RxSecondaryButton(
-                    text = "Checking GitHub…",
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            else -> {
-                RxPrimaryButton(
-                    text = "Check for Updates Now",
-                    onClick = onCheckUpdates,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        RxDivider()
-
-        RxSectionHeader(
-            title = "Pre-Auth Tools",
-            subtitle = "Restore settings or load a Client ID from JSON"
-        )
-        RxSecondaryButton(
-            text = "Import JSON / config.json",
-            onClick = onOpenImportJson,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun PreAuthTextField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, fontSize = 12.sp) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = RxBorderStrong,
-            unfocusedBorderColor = RxBorder,
-            focusedTextColor = RxInk,
-            unfocusedTextColor = RxInk,
-            cursorColor = RxRed,
-            focusedContainerColor = RxCanvas,
-            unfocusedContainerColor = RxCanvas,
-            focusedLabelColor = RxRedBright,
-            unfocusedLabelColor = RxTextMuted
-        )
-    )
 }
 
 @Composable

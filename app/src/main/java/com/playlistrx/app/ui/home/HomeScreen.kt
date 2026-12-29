@@ -61,7 +61,7 @@ import com.playlistrx.app.ui.theme.RxSurface
 import com.playlistrx.app.ui.theme.RxSurfaceElevated
 import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
-import com.playlistrx.app.updater.UpdateCheckResult
+import com.playlistrx.app.updater.UpdateUiState
 import com.playlistrx.app.worker.RefillScheduler
 
 @Composable
@@ -70,7 +70,7 @@ fun HomeScreen(
     cache: AppCacheState,
     processing: ProcessingProgress,
     isSyncing: Boolean,
-    updateState: UpdateCheckResult,
+    updateState: UpdateUiState,
     onRunNow: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenPlaylist: (ManagedPlaylistRole) -> Unit,
@@ -144,7 +144,8 @@ fun HomeScreen(
         }
 
         // Update available banner
-        if (updateState is UpdateCheckResult.Available) {
+        val remoteApp = updateState.manifest?.app
+        if (updateState.updateAvailable && !updateState.isDowngrade && remoteApp != null) {
             item {
                 Surface(
                     modifier = Modifier
@@ -161,11 +162,11 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Update Available · v${updateState.remote.versionName}",
+                                text = "Update Available · v${remoteApp.versionName}",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = updateState.remote.releaseNotes.ifBlank { "Tap to download from GitHub" },
+                                text = remoteApp.notes.ifBlank { "Tap to download from GitHub" },
                                 style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

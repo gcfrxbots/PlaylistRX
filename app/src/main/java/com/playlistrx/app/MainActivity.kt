@@ -99,6 +99,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshUpdatePermissions()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -153,7 +158,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
-        viewModel.checkForUpdatesSilentlyOnLaunch()
+        viewModel.checkForUpdatesIfStale()
     }
     LaunchedEffect(bannerMessage) {
         bannerMessage?.let {
@@ -177,17 +182,18 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                val activityContext = androidx.compose.ui.platform.LocalContext.current
                 AuthScreen(
                     initialClientId = settings.spotifyClientId,
                     initialRedirectUri = settings.spotifyRedirectUri,
                     isBusy = authBusy,
                     errorMessage = authError,
                     updateState = updateState,
-                    updateSettings = settings.updates,
-                    onUpdateSettings = viewModel::updateSettings,
+                    onSelectUpdateBranch = viewModel::selectUpdateBranch,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
-                    onDownloadUpdate = viewModel::downloadAndInstallUpdate,
-                    onInstallReadyApk = viewModel::installReadyApk,
+                    onToggleAutoCheck = viewModel::setAutoCheckUpdates,
+                    onInstallUpdate = { viewModel.downloadAndInstallUpdate(activityContext) },
+                    onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(activityContext) },
                     onImportJson = viewModel::importConfigJson,
                     onConnectClick = viewModel::startSpotifyLogin,
                     onDismissError = viewModel::clearAuthError
@@ -283,6 +289,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                 )
             }
             composable(Routes.SETTINGS) {
+                val activityContext = androidx.compose.ui.platform.LocalContext.current
                 SettingsScreen(
                     settings = settings,
                     cache = cache,
@@ -292,9 +299,11 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                     onUpdateSettings = viewModel::updateSettings,
                     onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
                     onReapplyCovers = viewModel::reapplyPlaylistCoversNow,
+                    onSelectUpdateBranch = viewModel::selectUpdateBranch,
                     onCheckUpdates = viewModel::checkForUpdatesNow,
-                    onDownloadUpdate = viewModel::downloadAndInstallUpdate,
-                    onInstallReadyApk = viewModel::installReadyApk,
+                    onToggleAutoCheck = viewModel::setAutoCheckUpdates,
+                    onInstallUpdate = { viewModel.downloadAndInstallUpdate(activityContext) },
+                    onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(activityContext) },
                     onExportJson = viewModel::exportConfigJson,
                     onImportJson = viewModel::importConfigJson,
                     onLogout = viewModel::logout

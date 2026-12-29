@@ -54,7 +54,7 @@ import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
-import com.playlistrx.app.ui.components.formatRelativeTime
+import com.playlistrx.app.ui.components.UpdatesPanel
 import com.playlistrx.app.ui.playlist.SourcePlaylistPickerDialog
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
@@ -71,8 +71,7 @@ import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
 import com.playlistrx.app.ui.theme.WeightZero
-import com.playlistrx.app.updater.RemoteVersionInfo
-import com.playlistrx.app.updater.UpdateCheckResult
+import com.playlistrx.app.updater.UpdateUiState
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,15 +79,17 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: AppSettings,
     cache: AppCacheState,
-    updateState: UpdateCheckResult,
+    updateState: UpdateUiState,
     availablePlaylists: List<PlaylistSummaryOption>,
     loadingPlaylists: Boolean,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onLoadPlaylists: () -> Unit,
     onReapplyCovers: () -> Unit,
+    onSelectUpdateBranch: (String) -> Unit,
     onCheckUpdates: () -> Unit,
-    onDownloadUpdate: (RemoteVersionInfo) -> Unit,
-    onInstallReadyApk: () -> Unit,
+    onToggleAutoCheck: (Boolean) -> Unit,
+    onInstallUpdate: () -> Unit,
+    onOpenUnknownSourcesSettings: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean,
     onLogout: () -> Unit
@@ -101,7 +102,6 @@ fun SettingsScreen(
     var showLogoutConfirm by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val g = settings.global
-    val u = settings.updates
 
     val strictnessLabel = when {
         g.weightModifier <= 0.05f -> "Off"
@@ -346,115 +346,17 @@ fun SettingsScreen(
             }
         }
 
-        // 5. GitHub Self-Updater
+        // 5. GitHub Self-Updater (rxdev-core style: Main / Dev buttons)
         item {
-            RxCard(accentBorder = updateState is UpdateCheckResult.Available) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    RxSectionHeader(
-                        "5. App Updates (GitHub)",
-                        "Current: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (updateState is UpdateCheckResult.UpToDate) {
-                        RxBadgeTag("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                RxToggleRow(
-                    title = "Check for Updates Daily",
-                    subtitle = "Last checked: ${formatRelativeTime(u.lastCheckedEpochMs)}",
-                    checked = u.autoCheckDaily,
-                    onCheckedChange = { c ->
-                        onUpdateSettings { it.copy(updates = it.updates.copy(autoCheckDaily = c)) }
-                    }
+            RxCard(accentBorder = updateState.updateAvailable && !updateState.isDowngrade) {
+                UpdatesPanel(
+                    state = updateState,
+                    onSelectBranch = onSelectUpdateBranch,
+                    onCheckNow = onCheckUpdates,
+                    onToggleAutoCheck = onToggleAutoCheck,
+                    onInstallUpdate = onInstallUpdate,
+                    onOpenUnknownSourcesSettings = onOpenUnknownSourcesSettings
                 )
-                RxDivider()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        RxTextField("Owner", u.repoOwner) { v ->
-                            onUpdateSettings { it.copy(updates = it.updates.copy(repoOwner = v)) }
-                        }
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        RxTextField("Repo", u.repoName) { v ->
-                            onUpdateSettings { it.copy(updates = it.updates.copy(repoName = v)) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                RxTextField("Branch (e.g. main or dev)", u.branch) { v ->
-                    onUpdateSettings { it.copy(updates = it.updates.copy(branch = v)) }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                when (updateState) {
-                    is UpdateCheckResult.Available -> {
-                        Text(
-                            text = "New version v${updateState.remote.versionName} ready!",
-                            style = MaterialTheme.typography.titleSmall.copy(color = RxRedBright)
-                        )
-                        if (updateState.remote.releaseNotes.isNotBlank()) {
-                            Text(updateState.remote.releaseNotes, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        RxPrimaryButton(
-                            text = "Download & Install v${updateState.remote.versionName}",
-                            onClick = { onDownloadUpdate(updateState.remote) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    is UpdateCheckResult.Downloading -> {
-                        Text(
-                            "Downloading v${updateState.remote.versionName}… ${(updateState.progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { updateState.progress.coerceIn(0.02f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                            color = RxRed,
-                            trackColor = RxSurfaceElevated
-                        )
-                    }
-                    is UpdateCheckResult.ReadyToInstall -> {
-                        RxPrimaryButton(
-                            text = "Install v${updateState.remote.versionName} APK",
-                            onClick = onInstallReadyApk,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    is UpdateCheckResult.Error -> {
-                        Text(
-                            text = updateState.message,
-                            style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        RxSecondaryButton(
-                            text = "Retry Update Check",
-                            onClick = onCheckUpdates,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    is UpdateCheckResult.Checking -> {
-                        RxSecondaryButton(
-                            text = "Checking GitHub…",
-                            onClick = {},
-                            enabled = false,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    else -> {
-                        RxSecondaryButton(
-                            text = "Check for Updates Now",
-                            onClick = onCheckUpdates,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
             }
         }
 

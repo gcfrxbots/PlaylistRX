@@ -12,9 +12,7 @@ import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.ProcessingProgress
 import com.playlistrx.app.domain.RunRecord
-import com.playlistrx.app.updater.RemoteVersionInfo
-import com.playlistrx.app.updater.UpdateCheckResult
-import com.playlistrx.app.updater.UpdateScheduler
+import com.playlistrx.app.updater.UpdateUiState
 import com.playlistrx.app.worker.RefillScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +34,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val cache: StateFlow<AppCacheState> = app.cacheRepository.state
     val processing: StateFlow<ProcessingProgress> = app.processor.progress
-    val updateState: StateFlow<UpdateCheckResult> = app.updateManager.state
+    val updateState: StateFlow<UpdateUiState> = app.updateManager.uiState
 
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError.asStateFlow()
@@ -94,10 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.cacheRepository.saveUserProfile(profile)
                 syncCurrentPlaylists()
                 // Also run a quiet update check on login
-                val currentSettings = app.settingsRepository.getSettings()
-                if (currentSettings.updates.autoCheckDaily) {
-                    app.updateManager.checkForUpdate(currentSettings.updates, silentIfCurrent = true)
-                }
+                app.updateManager.checkIfStale()
             } catch (e: Exception) {
                 _authError.value = e.message ?: "Spotify login failed."
             } finally {
@@ -121,9 +116,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val updated = app.settingsRepository.updateSettings(transform)
             if (prev.schedule != updated.schedule) {
                 RefillScheduler.scheduleNext(app, updated.schedule)
-            }
-            if (prev.updates.autoCheckDaily != updated.updates.autoCheckDaily) {
-                UpdateScheduler.schedule(app, updated.updates)
             }
         }
     }
@@ -227,52 +219,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private var didStartupUpdateCheck = false
-
-    fun checkForUpdatesSilentlyOnLaunch() {
-        if (didStartupUpdateCheck) return
-        didStartupUpdateCheck = true
+    fun checkForUpdatesIfStale() {
         viewModelScope.launch {
-            val s = app.settingsRepository.getSettings()
-            if (s.updates.autoCheckDaily) {
-                app.updateManager.checkForUpdate(s.updates, silentIfCurrent = true)
-                app.settingsRepository.updateSettings {
-                    it.copy(updates = it.updates.copy(lastCheckedEpochMs = System.currentTimeMillis()))
-                }
-            }
+            app.updateManager.checkIfStale()
         }
+    }
+
+    fun refreshUpdatePermissions() {
+        app.updateManager.refreshPermissionState()
+    }
+
+    fun selectUpdateBranch(branch: String) {
+        viewModelScope.launch {
+            app.updateManager.setBranch(branch)
+        }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        app.updateManager.setAutoCheckEnabled(enabled)
     }
 
     fun checkForUpdatesNow() {
         viewModelScope.launch {
-            val s = app.settingsRepository.getSettings()
-            val result = app.updateManager.checkForUpdate(s.updates, silentIfCurrent = false)
-            app.settingsRepository.updateSettings {
-                it.copy(updates = it.updates.copy(lastCheckedEpochMs = System.currentTimeMillis()))
-            }
-            if (result is UpdateCheckResult.UpToDate) {
-                _bannerMessage.value = "You're up to date (v${result.currentVersion})."
-            }
+            app.updateManager.checkForUpdates(silent = false)
         }
     }
 
-    fun downloadAndInstallUpdate(remote: RemoteVersionInfo) {
+    fun downloadAndInstallUpdate(activityContext: android.content.Context) {
         viewModelScope.launch {
-            val res = app.updateManager.downloadUpdate(remote)
-            if (res is UpdateCheckResult.ReadyToInstall) {
-                val launched = app.updateManager.installApk(res.apkFile)
-                if (!launched) {
-                    _bannerMessage.value = "Allow 'Install unknown apps' for PlaylistRX, then tap Install again."
-                }
-            }
+            app.updateManager.downloadAndInstallUpdate(activityContext)
         }
     }
 
-    fun installReadyApk() {
-        val current = app.updateManager.state.value
-        if (current is UpdateCheckResult.ReadyToInstall) {
-            app.updateManager.installApk(current.apkFile)
-        }
+    fun openUnknownSourcesSettings(activityContext: android.content.Context) {
+        app.updateManager.openUnknownSourcesSettings(activityContext)
     }
 
     fun exportConfigJson(): String = app.settingsRepository.exportToJson(settings.value)
@@ -283,7 +263,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch {
                 app.settingsRepository.saveSettings(imported)
                 RefillScheduler.scheduleNext(app, imported.schedule)
-                UpdateScheduler.schedule(app, imported.updates)
             }
             _bannerMessage.value = "Imported configuration successfully."
             true

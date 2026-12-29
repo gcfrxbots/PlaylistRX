@@ -15,31 +15,33 @@ import androidx.work.WorkerParameters
 import com.playlistrx.app.MainActivity
 import com.playlistrx.app.PlaylistRxApp
 import com.playlistrx.app.R
-import com.playlistrx.app.domain.UpdateSettings
 import com.playlistrx.app.worker.RefillWorker
 import java.util.concurrent.TimeUnit
 
 object UpdateScheduler {
     const val UNIQUE_WORK_NAME = "playlistrx_daily_update_check"
 
-    fun schedule(context: Context, settings: UpdateSettings) {
-        val wm = WorkManager.getInstance(context)
-        if (!settings.autoCheckDaily) {
-            wm.cancelUniqueWork(UNIQUE_WORK_NAME)
-            return
-        }
+    fun schedule(context: Context) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
             .build()
-        val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(24, TimeUnit.HOURS)
+        val request = PeriodicWorkRequestBuilder<UpdateCheckWorker>(
+            12, TimeUnit.HOURS,
+            2, TimeUnit.HOURS
+        )
             .setConstraints(constraints)
             .addTag(UNIQUE_WORK_NAME)
             .build()
-        wm.enqueueUniquePeriodicWork(
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             request
         )
+    }
+
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
     }
 }
 
@@ -49,20 +51,20 @@ class UpdateCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val app = applicationContext as PlaylistRxApp
-        val settings = app.settingsRepository.getSettings()
-        if (!settings.updates.autoCheckDaily) return Result.success()
-
-        RefillWorker.ensureChannels(applicationContext)
-        val result = app.updateManager.checkForUpdate(settings.updates, silentIfCurrent = true)
-        app.settingsRepository.updateSettings {
-            it.copy(updates = it.updates.copy(lastCheckedEpochMs = System.currentTimeMillis()))
+        val app = applicationContext as? PlaylistRxApp ?: return Result.success()
+        val manager = app.updateManager
+        if (!manager.uiState.value.autoCheckEnabled) {
+            UpdateScheduler.cancel(applicationContext)
+            return Result.success()
         }
 
-        if (result is UpdateCheckResult.Available &&
-            result.remote.versionCode != settings.updates.skippedVersionCode
-        ) {
-            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        RefillWorker.ensureChannels(applicationContext)
+        val manifest = manager.checkForUpdates(silent = true).getOrNull() ?: return Result.success()
+        val state = manager.uiState.value
+
+        if (state.updateAvailable && !state.isDowngrade && manager.shouldNotifyForManifest(manifest)) {
+            val remote = manifest.app ?: return Result.success()
+            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_updates", true)
@@ -75,14 +77,15 @@ class UpdateCheckWorker(
             )
             val notification = NotificationCompat.Builder(applicationContext, RefillWorker.CHANNEL_UPDATES)
                 .setSmallIcon(R.drawable.ic_stat_rx)
-                .setContentTitle("PlaylistRX v${result.remote.versionName} Available")
+                .setContentTitle("PlaylistRX v${remote.versionName} Available")
                 .setContentText(
-                    result.remote.releaseNotes.ifBlank { "Tap to download and install the latest PlaylistRX update." }
+                    remote.notes.ifBlank { "Tap to download and install the latest PlaylistRX update." }
                 )
                 .setAutoCancel(true)
                 .setContentIntent(pi)
                 .build()
-            manager.notify(RefillWorker.NOTIF_UPDATE_ID, notification)
+            nm.notify(RefillWorker.NOTIF_UPDATE_ID, notification)
+            manager.recordNotifiedManifest(manifest)
         }
         return Result.success()
     }

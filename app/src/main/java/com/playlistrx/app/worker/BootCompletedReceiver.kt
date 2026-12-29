@@ -18,7 +18,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 val app = context.applicationContext as PlaylistRxApp
                 val settings = app.settingsRepository.getSettings()
                 RefillScheduler.scheduleNext(context, settings.schedule)
-                UpdateScheduler.schedule(context, settings.updates)
+                if (app.updateManager.uiState.value.autoCheckEnabled) {
+                    UpdateScheduler.schedule(context)
+                }
             } finally {
                 pending.finish()
             }

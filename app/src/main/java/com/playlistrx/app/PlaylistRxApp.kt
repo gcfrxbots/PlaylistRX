@@ -58,7 +58,9 @@ class PlaylistRxApp : Application() {
             cacheRepository.load()
             val settings = settingsRepository.getSettings()
             RefillScheduler.scheduleNext(this@PlaylistRxApp, settings.schedule)
-            UpdateScheduler.schedule(this@PlaylistRxApp, settings.updates)
+            if (updateManager.uiState.value.autoCheckEnabled) {
+                UpdateScheduler.schedule(this@PlaylistRxApp)
+            }
         }
     }
 

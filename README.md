@@ -54,9 +54,11 @@ Because Spotify limits personal/development apps to 5 allowlisted users, Playlis
 
 ---
 
-## Self-Updater Format (`release/version.json`)
+## Self-Updater Format (`Releases/manifest.json`)
 
-To publish an update on `main`:
+PlaylistRX uses the same self-updater pattern as `rxdev-core` — always pulling from `gcfrxbots/PlaylistRX` with simple **Main** / **Dev** channel buttons, cache-busted manifest fetches, and strict SHA-256 verification.
+
+To publish an update on `main` or `dev`:
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. Build the signed APK and copy it to `release/PlaylistRX-release.apk`.
-3. Update `release/version.json` with the new `versionCode`, `versionName`, `releaseNotes`, and exact SHA-256 hash.
+2. Build the signed APK and copy it to `Releases/PlaylistRX.apk`.
+3. Update `Releases/manifest.json` with the new `versionCode`, `versionName`, `downloadUrl`, `sizeBytes`, `notes`, and exact SHA-256 hash.

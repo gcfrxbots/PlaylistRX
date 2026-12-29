@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 1,
-  "versionName": "1.0.0",
-  "apkUrl": "https://github.com/gcfrxbots/PlaylistRX/raw/main/release/PlaylistRX-release.apk",
-  "releaseNotes": "Light parchment notepad theme, notebook-style bottom tabs (Home, Weight, Frequency, Settings), playful non-medical copy/artwork, Run Now button, and clearer impact-driven settings.",
-  "sha256": "34cc2cc355c5e2efb410b2af46dd32e83ec49719ff9d0526db8247153d5444d6",
-  "publishedAt": "2026-12-29T17:59:58Z"
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+  "releaseNotes": "New rxdev-core-style updater with Main/Dev buttons, parchment theme, and notebook tabs.",
+  "sha256": "135dc62382a177798c2e9a6fe5a460802c57ef539bd755cbc0d245ce4587c65e",
+  "publishedAt": "2026-12-29T18:08:12Z"
 }
