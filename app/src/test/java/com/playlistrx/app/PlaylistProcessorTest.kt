@@ -56,7 +56,13 @@ class PlaylistProcessorTest {
         )
 
         override suspend fun getCurrentUser() = SpotifyUserProfile("u1", "Grant")
-        override suspend fun getAllUserPlaylists() = emptyList<PlaylistSummaryOption>()
+        override suspend fun getAllUserPlaylists() = listOf(
+            PlaylistSummaryOption(id = "pl_chill", name = "Chill", trackCount = 7, ownerId = "u1"),
+            PlaylistSummaryOption(id = "pl_dw", name = "Discover Weekly", trackCount = 1, ownerId = "spotify"),
+            PlaylistSummaryOption(id = "pl_master", name = "[RX] Master", trackCount = 1, ownerId = "u1"),
+            PlaylistSummaryOption(id = "pl_radio", name = "[RX] Radio", trackCount = 0, ownerId = "u1"),
+            PlaylistSummaryOption(id = "pl_toomuch", name = "[RX] Songs I Hear Too Much", trackCount = 3, ownerId = "u1")
+        )
         override suspend fun findPlaylistIdByName(name: String): String? = playlistNames[name]
 
         override suspend fun getOrCreateManagedPlaylist(
@@ -180,6 +186,21 @@ class PlaylistProcessorTest {
 
         // Verify deduplication still occurred (Alpha appears at most once) and duplicates are NOT listed as rejections
         assertTrue(masterTracks.count { it == "s1" || it == "s_dup" } <= 1)
+
+        // Verify unplaylisted tracks (Discover Weekly & Radio discoveries) start at 9 while personal playlist tracks start at 10
+        val radioEntries = result.snapshots[ManagedPlaylistRole.RADIO.name]!!.tracks
+        val dwEntry = radioEntries.first { it.track.id == "dw1" }
+        val r1Entry = radioEntries.first { it.track.id == "r1" }
+        assertTrue(dwEntry.evaluation.notInUserPlaylist)
+        assertEquals(9f, dwEntry.evaluation.baseWeight, 0.01f)
+        assertTrue(r1Entry.evaluation.notInUserPlaylist)
+        assertEquals(9f, r1Entry.evaluation.baseWeight, 0.01f)
+
+        val masterEntries = result.snapshots[ManagedPlaylistRole.MASTER.name]!!.tracks
+        val personalEntry = masterEntries.firstOrNull { it.track.id in setOf("s1", "s2", "s3", "s4", "s5", "s_dup") }
+        assertTrue(personalEntry != null)
+        assertFalse(personalEntry!!.evaluation.notInUserPlaylist)
+        assertEquals(10f, personalEntry.evaluation.baseWeight, 0.01f)
 
         // Verify rejected songs and reasons were captured for searchability
         val masterRejected = result.snapshots[ManagedPlaylistRole.MASTER.name]!!.rejectedTracks

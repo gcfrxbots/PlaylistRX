@@ -1325,7 +1325,39 @@ private fun PlaylistDetailView(
 
                             RxDivider()
 
-                            // 9. Full Custom Weighting Rules
+                            // 9. Starting Weight (Not in My Playlists)
+                            OverrideToggleHeader(
+                                label = "Starting Weight (Not in My Playlists)",
+                                inheritedSummary = WeightCalculator.trimNum(settings.global.weighting.notInUserPlaylistsBaseWeight),
+                                isOverridden = overrides.notInUserPlaylistsBaseWeightOverride != null,
+                                onToggleOverride = { on ->
+                                    saveOverrides(
+                                        overrides.copy(
+                                            notInUserPlaylistsBaseWeightOverride = if (on) settings.global.weighting.notInUserPlaylistsBaseWeight else null
+                                        )
+                                    )
+                                }
+                            )
+                            overrides.notInUserPlaylistsBaseWeightOverride?.let { notInVal ->
+                                RxSliderRow(
+                                    title = "Custom Starting Weight (Not in Playlists)",
+                                    valueText = WeightCalculator.trimNum(notInVal),
+                                    value = notInVal,
+                                    valueRange = 0f..20f,
+                                    subtitle = "Applies to songs not in any of your personal Spotify playlists (excludes Discover Weekly & Spotify auto-playlists).",
+                                    onValueChange = { v ->
+                                        saveOverrides(
+                                            overrides.copy(
+                                                notInUserPlaylistsBaseWeightOverride = WeightCalculator.roundTenth(v)
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+
+                            RxDivider()
+
+                            // 10. Full Custom Weighting Rules
                             OverrideToggleHeader(
                                 label = "Custom Weighting Rules",
                                 inheritedSummary = "Global formula",
@@ -1336,11 +1368,18 @@ private fun PlaylistDetailView(
                             )
                             overrides.weightingOverride?.let { w ->
                                 RxSliderRow(
-                                    title = "Starting Weight",
+                                    title = "Starting Weight (In My Playlists)",
                                     valueText = WeightCalculator.trimNum(w.baseWeight),
                                     value = w.baseWeight,
                                     valueRange = 1f..20f,
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(baseWeight = WeightCalculator.roundTenth(v)))) }
+                                )
+                                RxSliderRow(
+                                    title = "Starting Weight (Not in My Playlists)",
+                                    valueText = WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight),
+                                    value = w.notInUserPlaylistsBaseWeight,
+                                    valueRange = 0f..20f,
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(notInUserPlaylistsBaseWeight = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
                                     title = "Too Much (1×) Penalty",
@@ -1693,7 +1732,10 @@ private fun WeightBreakdownSheet(item: SheetSelection) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Starting weight", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = if (eval.notInUserPlaylist) "Starting weight (not in your playlists)" else "Starting weight",
+                style = MaterialTheme.typography.bodyMedium
+            )
             Text(
                 WeightCalculator.trimNum(eval.baseWeight),
                 fontFamily = RxMonoFont,

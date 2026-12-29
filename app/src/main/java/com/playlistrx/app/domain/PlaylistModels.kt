@@ -30,6 +30,7 @@ data class WeightEvaluation(
     val tooMuchOccurrences: Int = 0,
     val topTrackRank: Int? = null,
     val artistTooMuchCount: Int = 0,
+    val notInUserPlaylist: Boolean = false,
     val breakdown: List<WeightAdjustment> = emptyList()
 )
 
@@ -105,7 +106,8 @@ data class PlaylistSummaryOption(
     val id: String,
     val name: String,
     val trackCount: Int,
-    val isSpecial: Boolean = false
+    val isSpecial: Boolean = false,
+    val ownerId: String = ""
 )
 
 @Serializable

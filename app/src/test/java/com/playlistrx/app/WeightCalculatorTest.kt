@@ -161,4 +161,37 @@ class WeightCalculatorTest {
         assertEquals(10f, eval.finalWeight, 0.01f)
         assertTrue(eval.breakdown.isEmpty())
     }
+
+    @Test
+    fun notInUserPlaylistsUsesDefaultNineAndSupportsOverrides() {
+        val trackIn = TrackMetadata(id = "in1", name = "In Playlist", artistName = "Band")
+        val trackOut = TrackMetadata(id = "out1", name = "Discovery", artistName = "Band")
+        val userIds = setOf("in1")
+
+        val app = AppSettings(
+            radio = AppSettings().radio.copy(
+                overrides = PlaylistOverrideConfig(notInUserPlaylistsBaseWeightOverride = 6.5f)
+            )
+        )
+        val masterEff = app.resolveFor(ManagedPlaylistRole.MASTER)
+        val radioEff = app.resolveFor(ManagedPlaylistRole.RADIO)
+
+        val inEval = WeightCalculator.evaluate(trackIn, emptyMap(), emptyMap(), emptyMap(), emptySet(), masterEff, userIds)
+        assertFalse(inEval.notInUserPlaylist)
+        assertEquals(10f, inEval.baseWeight, 0.01f)
+        assertEquals(10f, inEval.finalWeight, 0.01f)
+        assertEquals(1f, inEval.inclusionProbability, 0.01f)
+
+        val outMasterEval = WeightCalculator.evaluate(trackOut, emptyMap(), emptyMap(), emptyMap(), emptySet(), masterEff, userIds)
+        assertTrue(outMasterEval.notInUserPlaylist)
+        assertEquals(9f, outMasterEval.baseWeight, 0.01f)
+        assertEquals(9f, outMasterEval.finalWeight, 0.01f)
+        assertEquals(0.9f, outMasterEval.inclusionProbability, 0.01f)
+
+        val outRadioEval = WeightCalculator.evaluate(trackOut, emptyMap(), emptyMap(), emptyMap(), emptySet(), radioEff, userIds)
+        assertTrue(outRadioEval.notInUserPlaylist)
+        assertEquals(6.5f, outRadioEval.baseWeight, 0.01f)
+        assertEquals(6.5f, outRadioEval.finalWeight, 0.01f)
+        assertEquals(0.65f, outRadioEval.inclusionProbability, 0.01f)
+    }
 }

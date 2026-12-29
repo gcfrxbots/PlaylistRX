@@ -14,11 +14,15 @@ object WeightCalculator {
         tooMuchCounts: Map<String, Int>,
         artistTooMuchCountsByName: Map<String, Int>,
         autoBlacklistedArtistNames: Set<String>,
-        settings: EffectivePlaylistSettings
+        settings: EffectivePlaylistSettings,
+        userPlaylistTrackIds: Set<String>? = null
     ): WeightEvaluation {
         val cfg = settings.weighting
         val modifier = settings.weightModifier.coerceAtLeast(0f)
         val breakdown = mutableListOf<WeightAdjustment>()
+
+        val notInUserPlaylist = userPlaylistTrackIds != null && !userPlaylistTrackIds.contains(track.id)
+        val startingWeight = if (notInUserPlaylist) cfg.notInUserPlaylistsBaseWeight else cfg.baseWeight
 
         val tmCount = tooMuchCounts[track.id] ?: 0
         val topIdx = topPositions[track.id] // 0-based index like PlaylistRX.py
@@ -37,7 +41,7 @@ object WeightCalculator {
             } else null
             if (matchedAuto != null) {
                 return WeightEvaluation(
-                    baseWeight = cfg.baseWeight,
+                    baseWeight = startingWeight,
                     finalWeight = 0f,
                     inclusionProbability = 0f,
                     isBlacklisted = true,
@@ -45,10 +49,11 @@ object WeightCalculator {
                     tooMuchOccurrences = tmCount,
                     topTrackRank = topIdx?.plus(1),
                     artistTooMuchCount = artistCount,
+                    notInUserPlaylist = notInUserPlaylist,
                     breakdown = listOf(
                         WeightAdjustment(
                             label = "Blacklisted Artist",
-                            delta = -cfg.baseWeight,
+                            delta = -startingWeight,
                             detail = "Matched '$matchedAuto' (${cfg.artistBlacklistMinSongs}+ songs in Too Much)"
                         )
                     )
@@ -60,7 +65,7 @@ object WeightCalculator {
             }
             if (matchedManual != null) {
                 return WeightEvaluation(
-                    baseWeight = cfg.baseWeight,
+                    baseWeight = startingWeight,
                     finalWeight = 0f,
                     inclusionProbability = 0f,
                     isBlacklisted = true,
@@ -68,10 +73,11 @@ object WeightCalculator {
                     tooMuchOccurrences = tmCount,
                     topTrackRank = topIdx?.plus(1),
                     artistTooMuchCount = artistCount,
+                    notInUserPlaylist = notInUserPlaylist,
                     breakdown = listOf(
                         WeightAdjustment(
                             label = "Manual Blacklist",
-                            delta = -cfg.baseWeight,
+                            delta = -startingWeight,
                             detail = "Matched '$matchedManual'"
                         )
                     )
@@ -79,7 +85,7 @@ object WeightCalculator {
             }
         }
 
-        var weight = cfg.baseWeight
+        var weight = startingWeight
 
         // 1. "Songs I Hear Too Much" occurrences penalty
         val tmBasePenalty = when {
@@ -146,7 +152,7 @@ object WeightCalculator {
         val probability = (finalWeight / denominator).coerceIn(0f, 1f)
 
         return WeightEvaluation(
-            baseWeight = cfg.baseWeight,
+            baseWeight = startingWeight,
             finalWeight = finalWeight,
             inclusionProbability = probability,
             isBlacklisted = false,
@@ -154,6 +160,7 @@ object WeightCalculator {
             tooMuchOccurrences = tmCount,
             topTrackRank = topIdx?.plus(1),
             artistTooMuchCount = artistCount,
+            notInUserPlaylist = notInUserPlaylist,
             breakdown = breakdown
         )
     }
@@ -226,7 +233,8 @@ object WeightCalculator {
         config: WeightingConfig,
         weightModifier: Float,
         artistTooMuchEnabled: Boolean,
-        artistBlacklistEnabled: Boolean
+        artistBlacklistEnabled: Boolean,
+        inUserPlaylists: Boolean = true
     ): WeightEvaluation {
         val sampleTrack = TrackMetadata(
             id = "sim_track",
@@ -257,7 +265,15 @@ object WeightCalculator {
             applyExcludedWords = false,
             weighting = config
         )
-        return evaluate(sampleTrack, topPositions, tooMuchCounts, artistCounts, autoBlacklisted, effective)
+        return evaluate(
+            track = sampleTrack,
+            topPositions = topPositions,
+            tooMuchCounts = tooMuchCounts,
+            artistTooMuchCountsByName = artistCounts,
+            autoBlacklistedArtistNames = autoBlacklisted,
+            settings = effective,
+            userPlaylistTrackIds = if (inUserPlaylists) setOf(sampleTrack.id) else emptySet()
+        )
     }
 
     private fun findArtistTooMuchCount(

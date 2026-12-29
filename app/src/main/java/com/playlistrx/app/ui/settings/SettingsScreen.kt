@@ -135,6 +135,7 @@ fun SettingsScreen(
     var simTooMuch by remember { mutableIntStateOf(1) }
     var simTopRank by remember { mutableIntStateOf(0) }
     var simArtistCount by remember { mutableIntStateOf(0) }
+    var simInUserPlaylists by remember { mutableStateOf(true) }
 
     val g = settings.global
     val w = g.weighting
@@ -153,7 +154,7 @@ fun SettingsScreen(
     }
 
     val simResult = remember(
-        simTooMuch, simTopRank, simArtistCount, w, mod,
+        simTooMuch, simTopRank, simArtistCount, simInUserPlaylists, w, mod,
         g.artistIHearTooMuchEnabled, g.artistBlacklistEnabled
     ) {
         WeightCalculator.simulate(
@@ -163,7 +164,8 @@ fun SettingsScreen(
             config = w,
             weightModifier = mod,
             artistTooMuchEnabled = g.artistIHearTooMuchEnabled,
-            artistBlacklistEnabled = g.artistBlacklistEnabled
+            artistBlacklistEnabled = g.artistBlacklistEnabled,
+            inUserPlaylists = simInUserPlaylists
         )
     }
 
@@ -432,6 +434,19 @@ fun SettingsScreen(
                                         onUpdateSettings { it.copy(global = it.global.copy(weightModifier = WeightCalculator.roundTenth(v))) }
                                     }
                                 )
+                                val notInPct = if (w.baseWeight > 0f) {
+                                    ((w.notInUserPlaylistsBaseWeight / w.baseWeight) * 100f).roundToInt().coerceIn(0, 100)
+                                } else 100
+                                RxSliderRow(
+                                    title = "Starting Weight (Not in My Playlists)",
+                                    valueText = WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight),
+                                    value = w.notInUserPlaylistsBaseWeight,
+                                    valueRange = 0f..20f,
+                                    subtitle = "For songs not in any of your personal Spotify playlists (excludes Discover Weekly & Spotify auto-playlists). Starts at ${WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight)} ($notInPct% chance).",
+                                    onValueChange = { v ->
+                                        updateW { it.copy(notInUserPlaylistsBaseWeight = WeightCalculator.roundTenth(v)) }
+                                    }
+                                )
                                 RxDivider()
                                 // Live preview box
                                 Row(
@@ -476,6 +491,8 @@ fun SettingsScreen(
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    SimChip("In My Playlists", simInUserPlaylists) { simInUserPlaylists = true }
+                                    SimChip("Not in Playlists", !simInUserPlaylists) { simInUserPlaylists = false }
                                     listOf(0 to "TM 0×", 1 to "TM 1×", 2 to "TM 2×", 3 to "TM 3×+").forEach { (v, lbl) ->
                                         SimChip(lbl, simTooMuch == v) { simTooMuch = v }
                                     }
@@ -506,7 +523,7 @@ fun SettingsScreen(
                                 }
                                 AnimatedVisibility(visible = showWeightsSection) {
                                     Column(modifier = Modifier.padding(top = 8.dp)) {
-                                        RxSliderRow("Starting Weight", WeightCalculator.trimNum(w.baseWeight), w.baseWeight, 1f..20f, { v ->
+                                        RxSliderRow("Starting Weight (In My Playlists)", WeightCalculator.trimNum(w.baseWeight), w.baseWeight, 1f..20f, { v ->
                                             updateW { it.copy(baseWeight = WeightCalculator.roundTenth(v)) }
                                         })
                                         RxSliderRow("Lowest Allowed Weight (Floor)", WeightCalculator.trimNum(w.minWeight), w.minWeight, 0f..5f, { v ->

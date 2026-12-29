@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 7,
-  "versionName": "1.3.3",
+  "versionCode": 8,
+  "versionName": "1.3.4",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Compact scrolling Overplayed Artists with add/remove controls, repositioned READ-ONLY sticker, and updated footer text.",
-  "sha256": "537738e416ea02a0e3aa854c2fb8cef48d2829d6dc915ffe5e1f80c74f984a85",
-  "publishedAt": "2026-12-29T21:55:57Z"
+  "releaseNotes": "Added Starting Weight (Not in My Playlists) global & per-playlist setting (default 9), excluding Spotify auto-playlists.",
+  "sha256": "9e17e9ea30fb9b24109ad40b2fd85d9af3a7deec0e74cd55b75eca9a5973a61d",
+  "publishedAt": "2026-12-29T22:03:03Z"
 }

@@ -92,7 +92,8 @@ class SpotifyApiClient(
                 val count = item.obj("tracks")?.int("total")
                     ?: item.obj("items")?.int("total")
                     ?: 0
-                results += PlaylistSummaryOption(id = id, name = name, trackCount = count)
+                val ownerId = item.obj("owner")?.str("id").orEmpty()
+                results += PlaylistSummaryOption(id = id, name = name, trackCount = count, ownerId = ownerId)
             }
             nextUrl = obj.str("next")
         }

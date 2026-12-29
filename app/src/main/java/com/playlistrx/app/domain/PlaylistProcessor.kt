@@ -170,6 +170,20 @@ class PlaylistProcessor(
                 log("Auto-blacklisted artists (${masterEffective.weighting.artistBlacklistMinSongs}+ songs): ${masterAutoBlacklist.joinToString(", ")}")
             }
 
+            // 0. Index user's personal playlists (excluding Discover Weekly, Spotify auto-playlists, & [RX] playlists)
+            val playlistTracksCache = linkedMapOf<String, List<String>>()
+            update("Indexing Playlists", "Checking your personal playlists…", 0.25f, "Indexing personal Spotify playlists")
+            val allUserPlaylists = runCatching { gateway.getAllUserPlaylists() }.getOrDefault(emptyList())
+            val personalPlaylists = allUserPlaylists.filter { isPersonalUserPlaylist(it, user.id) }
+            val userPlaylistTrackIds = linkedSetOf<String>()
+            personalPlaylists.forEach { pl ->
+                val tracks = playlistTracksCache.getOrPut(pl.id) {
+                    runCatching { gateway.getPlaylistTracks(pl.id) }.getOrDefault(emptyList())
+                }
+                userPlaylistTrackIds.addAll(tracks)
+            }
+            log("Indexed ${personalPlaylists.size} personal playlists (${userPlaylistTrackIds.size} unique tracks)")
+
             // 1. Fetch source playlists (used as fallback if Master is empty for Radio seeding, and for Master generation)
             val sourcePlaylistNames = masterEffective.playlistsToInclude.ifEmpty { listOf("Liked Songs") }
             val cachedSourceTracks = linkedMapOf<String, List<String>>()
@@ -187,7 +201,7 @@ class PlaylistProcessor(
                         } else {
                             val pid = gateway.findPlaylistIdByName(name)
                             if (pid != null) {
-                                gateway.getPlaylistTracks(pid)
+                                playlistTracksCache.getOrPut(pid) { gateway.getPlaylistTracks(pid) }
                             } else {
                                 warnings += "Playlist '$name' was not found"
                                 log("Warning: playlist '$name' not found")
@@ -275,7 +289,8 @@ class PlaylistProcessor(
                     // Record seed tracks by this artist as rejected for searchability
                     seedInfo.values.filter { it.artistId == artistId }.forEach { seedMeta ->
                         val eval = WeightCalculator.evaluate(
-                            seedMeta, radioTopPositions, tooMuchCounts, artistTooMuchCounts, radioAutoBlacklist, radioEffective
+                            seedMeta, radioTopPositions, tooMuchCounts, artistTooMuchCounts, radioAutoBlacklist, radioEffective,
+                            userPlaylistTrackIds = userPlaylistTrackIds
                         )
                         radioRejected += RejectedTrackEntry(
                             track = seedMeta,
@@ -304,7 +319,8 @@ class PlaylistProcessor(
                         tooMuchCounts = tooMuchCounts,
                         artistTooMuchCountsByName = artistTooMuchCounts,
                         autoBlacklistedArtistNames = radioAutoBlacklist,
-                        settings = radioEffective
+                        settings = radioEffective,
+                        userPlaylistTrackIds = userPlaylistTrackIds
                     )
                     val matchedWord = if (radioEffective.applyExcludedWords) {
                         WeightCalculator.findMatchingExcludedWord(t.name, radioEffective.excludedWords)
@@ -390,7 +406,8 @@ class PlaylistProcessor(
                     tooMuchCounts = tooMuchCounts,
                     artistTooMuchCountsByName = artistTooMuchCounts,
                     autoBlacklistedArtistNames = masterAutoBlacklist,
-                    settings = masterEffective
+                    settings = masterEffective,
+                    userPlaylistTrackIds = userPlaylistTrackIds
                 )
                 masterEvalById[meta.id] = eval
                 val matchedWord = if (masterEffective.applyExcludedWords) {
@@ -446,7 +463,8 @@ class PlaylistProcessor(
                 preRadioMaster.drop(masterLimit).forEach { droppedId ->
                     val meta = radioTrackMetadataCache[droppedId] ?: return@forEach
                     val eval = masterEvalById[droppedId] ?: WeightCalculator.evaluate(
-                        meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective
+                        meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective,
+                        userPlaylistTrackIds = userPlaylistTrackIds
                     )
                     masterRejected += RejectedTrackEntry(
                         track = meta,
@@ -517,7 +535,8 @@ class PlaylistProcessor(
                 autoBlacklisted = masterAutoBlacklist,
                 effective = masterEffective,
                 updatedAt = nowMs,
-                rejectedTracks = masterRejected
+                rejectedTracks = masterRejected,
+                userPlaylistTrackIds = userPlaylistTrackIds
             )
             val radioSnapshot = buildSnapshot(
                 role = ManagedPlaylistRole.RADIO,
@@ -532,7 +551,8 @@ class PlaylistProcessor(
                 autoBlacklisted = radioAutoBlacklist,
                 effective = radioEffective,
                 updatedAt = nowMs,
-                rejectedTracks = radioRejected
+                rejectedTracks = radioRejected,
+                userPlaylistTrackIds = userPlaylistTrackIds
             )
             val tooMuchSnapshot = buildSnapshot(
                 role = ManagedPlaylistRole.TOO_MUCH,
@@ -547,7 +567,8 @@ class PlaylistProcessor(
                 autoBlacklisted = tooMuchAutoBlacklist,
                 effective = tooMuchEffective,
                 updatedAt = nowMs,
-                includeArtistFatigue = true
+                includeArtistFatigue = true,
+                userPlaylistTrackIds = userPlaylistTrackIds
             )
 
             val record = RunRecord(
@@ -623,6 +644,19 @@ class PlaylistProcessor(
         val radioTracks = if (radioId != null) gateway.getPlaylistTracks(radioId) else emptyList()
         val tooMuchTracks = if (tooMuchId != null) gateway.getPlaylistTracks(tooMuchId) else emptyList()
 
+        val allUserPlaylists = runCatching { gateway.getAllUserPlaylists() }.getOrDefault(emptyList())
+        val personalPlaylists = allUserPlaylists.filter { isPersonalUserPlaylist(it, user.id) }
+        val userPlaylistTrackIds = linkedSetOf<String>()
+        personalPlaylists.forEach { pl ->
+            val tracks = when (pl.id) {
+                masterId -> masterTracks
+                radioId -> radioTracks
+                tooMuchId -> tooMuchTracks
+                else -> runCatching { gateway.getPlaylistTracks(pl.id) }.getOrDefault(emptyList())
+            }
+            userPlaylistTrackIds.addAll(tracks)
+        }
+
         val allUnique = (masterTracks + radioTracks + tooMuchTracks).distinct()
         val trackInfo = if (allUnique.isNotEmpty()) gateway.getTracksInfo(allUnique) else emptyMap()
 
@@ -654,7 +688,8 @@ class PlaylistProcessor(
                     artistTooMuchCounts, masterEff.weighting.artistBlacklistMinSongs
                 ),
                 effective = masterEff,
-                updatedAt = nowMs
+                updatedAt = nowMs,
+                userPlaylistTrackIds = userPlaylistTrackIds
             ),
             ManagedPlaylistRole.RADIO.name to buildSnapshot(
                 role = ManagedPlaylistRole.RADIO,
@@ -670,7 +705,8 @@ class PlaylistProcessor(
                     artistTooMuchCounts, radioEff.weighting.artistBlacklistMinSongs
                 ),
                 effective = radioEff,
-                updatedAt = nowMs
+                updatedAt = nowMs,
+                userPlaylistTrackIds = userPlaylistTrackIds
             ),
             ManagedPlaylistRole.TOO_MUCH.name to buildSnapshot(
                 role = ManagedPlaylistRole.TOO_MUCH,
@@ -687,7 +723,8 @@ class PlaylistProcessor(
                 ),
                 effective = tooMuchEff,
                 updatedAt = nowMs,
-                includeArtistFatigue = true
+                includeArtistFatigue = true,
+                userPlaylistTrackIds = userPlaylistTrackIds
             )
         )
         logs += "Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Too Much"
@@ -708,7 +745,8 @@ class PlaylistProcessor(
         effective: EffectivePlaylistSettings,
         updatedAt: Long,
         includeArtistFatigue: Boolean = false,
-        rejectedTracks: List<RejectedTrackEntry> = emptyList()
+        rejectedTracks: List<RejectedTrackEntry> = emptyList(),
+        userPlaylistTrackIds: Set<String>? = null
     ): PlaylistSnapshot {
         val occurrenceTotals = linkedMapOf<String, Int>()
         for (tid in trackIds) occurrenceTotals[tid] = (occurrenceTotals[tid] ?: 0) + 1
@@ -721,7 +759,8 @@ class PlaylistProcessor(
                 tooMuchCounts = tooMuchCounts,
                 artistTooMuchCountsByName = artistTooMuchCounts,
                 autoBlacklistedArtistNames = autoBlacklisted,
-                settings = effective
+                settings = effective,
+                userPlaylistTrackIds = userPlaylistTrackIds
             )
             PlaylistTrackEntry(
                 track = meta,
@@ -757,5 +796,39 @@ class PlaylistProcessor(
             blacklistedCount = blacklisted,
             description = description
         )
+    }
+
+    companion object {
+        private val SPOTIFY_AUTO_PLAYLIST_NAMES = setOf(
+            "discover weekly",
+            "release radar",
+            "on repeat",
+            "repeat rewind",
+            "daylist",
+            "time capsule",
+            "dj"
+        )
+
+        /**
+         * Returns true only for playlists owned by the user themselves (excluding Spotify
+         * algorithmic/auto playlists like Discover Weekly, Daily Mix, Release Radar, etc.,
+         * and excluding PlaylistRX's own managed [RX] playlists).
+         */
+        fun isPersonalUserPlaylist(playlist: PlaylistSummaryOption, currentUserId: String): Boolean {
+            if (playlist.isSpecial) return false
+            val trimmedName = playlist.name.trim()
+            if (trimmedName.startsWith("[RX]")) return false
+            if (playlist.ownerId.equals("spotify", ignoreCase = true)) return false
+            if (playlist.ownerId.isNotBlank() &&
+                currentUserId.isNotBlank() &&
+                !playlist.ownerId.equals(currentUserId, ignoreCase = true)
+            ) {
+                return false
+            }
+            val lower = trimmedName.lowercase()
+            if (lower in SPOTIFY_AUTO_PLAYLIST_NAMES) return false
+            if (lower.startsWith("daily mix") || lower.startsWith("your top songs")) return false
+            return true
+        }
     }
 }

@@ -48,6 +48,7 @@ enum class ManagedPlaylistRole(
 @Serializable
 data class WeightingConfig(
     val baseWeight: Float = 10f,
+    val notInUserPlaylistsBaseWeight: Float = 9f,
     val minWeight: Float = 0f,
     val maxWeight: Float = 10f,
     val tooMuchOncePenalty: Float = 5f,
@@ -111,6 +112,7 @@ data class PlaylistOverrideConfig(
     val deduplicateByTitleAndArtistOverride: Boolean? = null,
     val topTracksCountOverride: Int? = null,
     val topTracksTimeRangeOverride: TopTracksTimeRange? = null,
+    val notInUserPlaylistsBaseWeightOverride: Float? = null,
     val weightingOverride: WeightingConfig? = null
 ) {
     val activeOverrideCount: Int
@@ -123,6 +125,7 @@ data class PlaylistOverrideConfig(
             deduplicateByTitleAndArtistOverride,
             topTracksCountOverride,
             topTracksTimeRangeOverride,
+            notInUserPlaylistsBaseWeightOverride,
             weightingOverride
         ).size
 }
@@ -207,6 +210,10 @@ data class AppSettings(
             ManagedPlaylistRole.RADIO -> radio.applyExcludedWords
             ManagedPlaylistRole.TOO_MUCH -> false
         }
+        val baseWeighting = overrides.weightingOverride ?: global.weighting
+        val resolvedWeighting = overrides.notInUserPlaylistsBaseWeightOverride?.let {
+            baseWeighting.copy(notInUserPlaylistsBaseWeight = it)
+        } ?: baseWeighting
         return EffectivePlaylistSettings(
             role = role,
             playlistsToInclude = playlistsToInclude,
@@ -220,7 +227,7 @@ data class AppSettings(
             deduplicateByTitleAndArtist = overrides.deduplicateByTitleAndArtistOverride ?: global.deduplicateByTitleAndArtist,
             topTracksCount = overrides.topTracksCountOverride ?: global.topTracksCount,
             topTracksTimeRange = overrides.topTracksTimeRangeOverride ?: global.topTracksTimeRange,
-            weighting = overrides.weightingOverride ?: global.weighting
+            weighting = resolvedWeighting
         )
     }
 
