@@ -1,0 +1,216 @@
+package com.playlistrx.app.domain
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class TopTracksTimeRange(val apiValue: String, val label: String) {
+    SHORT_TERM("short_term", "Short Term (~4 weeks)"),
+    MEDIUM_TERM("medium_term", "Medium Term (~6 months)"),
+    LONG_TERM("long_term", "Long Term (All time)")
+}
+
+@Serializable
+enum class ScheduleFrequency(val label: String) {
+    EVERY_12_HOURS("Every 12 hours"),
+    DAILY("Daily"),
+    EVERY_2_DAYS("Every 2 days"),
+    WEEKLY("Weekly"),
+    CUSTOM_HOURS("Custom interval")
+}
+
+@Serializable
+enum class ManagedPlaylistRole(
+    val displayTitle: String,
+    val shortTitle: String,
+    val coverAssetPath: String
+) {
+    MASTER("[RX] Master", "Master", "covers/master.jpg"),
+    RADIO("[RX] Radio", "Radio", "covers/radio.jpg"),
+    TOO_MUCH("[RX] Songs I Hear Too Much", "Too Much", "covers/too_much.jpg")
+}
+
+@Serializable
+data class WeightingConfig(
+    val baseWeight: Float = 10f,
+    val minWeight: Float = 0f,
+    val maxWeight: Float = 10f,
+    val tooMuchOncePenalty: Float = 5f,
+    val tooMuchTwicePenalty: Float = 7f,
+    val tooMuchThreePlusPenalty: Float = 9f,
+    val topTier1MaxRank: Int = 50,
+    val topTier1Penalty: Float = 5f,
+    val topTier2MaxRank: Int = 100,
+    val topTier2Penalty: Float = 4f,
+    val topTier3MaxRank: Int = 200,
+    val topTier3Penalty: Float = 3f,
+    val artistTooMuchTier1MinSongs: Int = 3,
+    val artistTooMuchTier1Penalty: Float = 2f,
+    val artistTooMuchTier2MinSongs: Int = 6,
+    val artistTooMuchTier2Penalty: Float = 3f,
+    val artistBlacklistMinSongs: Int = 10
+)
+
+@Serializable
+data class GlobalSettings(
+    val playlistsToInclude: List<String> = listOf("Liked Songs"),
+    val weightModifier: Float = 1.0f,
+    val artistIHearTooMuchEnabled: Boolean = true,
+    val artistBlacklistEnabled: Boolean = true,
+    val manualArtistBlacklist: List<String> = emptyList(),
+    val excludedWords: List<String> = listOf("Commentary", "Documentary", "Live"),
+    val topTracksCount: Int = 200,
+    val topTracksTimeRange: TopTracksTimeRange = TopTracksTimeRange.MEDIUM_TERM,
+    val assignPlaylistCovers: Boolean = true,
+    val deduplicateByTitleAndArtist: Boolean = true,
+    val masterPlaylistName: String = "[RX] Master",
+    val radioPlaylistName: String = "[RX] Radio",
+    val tooMuchPlaylistName: String = "[RX] Songs I Hear Too Much",
+    val weighting: WeightingConfig = WeightingConfig()
+) {
+    fun playlistNameFor(role: ManagedPlaylistRole): String = when (role) {
+        ManagedPlaylistRole.MASTER -> ensureRxPrefix(masterPlaylistName, ManagedPlaylistRole.MASTER.displayTitle)
+        ManagedPlaylistRole.RADIO -> ensureRxPrefix(radioPlaylistName, ManagedPlaylistRole.RADIO.displayTitle)
+        ManagedPlaylistRole.TOO_MUCH -> ensureRxPrefix(tooMuchPlaylistName, ManagedPlaylistRole.TOO_MUCH.displayTitle)
+    }
+
+    companion object {
+        fun ensureRxPrefix(name: String, fallback: String): String {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return fallback
+            return if (trimmed.startsWith("[RX] ")) trimmed
+            else if (trimmed.startsWith("[RX]")) "[RX] " + trimmed.removePrefix("[RX]").trim()
+            else "[RX] $trimmed"
+        }
+    }
+}
+
+@Serializable
+data class PlaylistOverrideConfig(
+    val weightModifierOverride: Float? = null,
+    val artistIHearTooMuchOverride: Boolean? = null,
+    val artistBlacklistOverride: Boolean? = null,
+    val manualArtistBlacklistOverride: List<String>? = null,
+    val excludedWordsOverride: List<String>? = null,
+    val weightingOverride: WeightingConfig? = null
+) {
+    val activeOverrideCount: Int
+        get() = listOfNotNull(
+            weightModifierOverride,
+            artistIHearTooMuchOverride,
+            artistBlacklistOverride,
+            manualArtistBlacklistOverride,
+            excludedWordsOverride,
+            weightingOverride
+        ).size
+}
+
+@Serializable
+data class MasterPlaylistSettings(
+    val masterSongsLimit: Int = 700,
+    val includeRadioInMaster: Boolean = true,
+    val shuffleMaster: Boolean = true,
+    val applyExcludedWords: Boolean = false,
+    val playlistsToIncludeOverride: List<String>? = null,
+    val overrides: PlaylistOverrideConfig = PlaylistOverrideConfig()
+)
+
+@Serializable
+data class RadioPlaylistSettings(
+    val numberOfRadioArtists: Int = 80,
+    val radioArtistSongs: Int = 8,
+    val removeRadioSongsByWeight: Boolean = true,
+    val includeDiscoverWeeklyInRadio: Boolean = true,
+    val applyArtistTooMuchPenalty: Boolean = false,
+    val applyExcludedWords: Boolean = true,
+    val artistTopTracksMarket: String = "US",
+    val overrides: PlaylistOverrideConfig = PlaylistOverrideConfig()
+)
+
+@Serializable
+data class TooMuchPlaylistSettings(
+    val overrides: PlaylistOverrideConfig = PlaylistOverrideConfig()
+)
+
+@Serializable
+data class ScheduleSettings(
+    val enabled: Boolean = true,
+    val frequency: ScheduleFrequency = ScheduleFrequency.DAILY,
+    val customIntervalHours: Int = 24,
+    val hourOfDay: Int = 3,
+    val minuteOfHour: Int = 0,
+    val requireUnmeteredNetwork: Boolean = false,
+    val requireBatteryNotLow: Boolean = true,
+    val requireCharging: Boolean = false
+)
+
+@Serializable
+data class UpdateSettings(
+    val autoCheckDaily: Boolean = true,
+    val repoOwner: String = "gcfrxbots",
+    val repoName: String = "PlaylistRX",
+    val branch: String = "main",
+    val lastCheckedEpochMs: Long = 0L,
+    val skippedVersionCode: Int? = null
+)
+
+@Serializable
+data class AppSettings(
+    val spotifyClientId: String = DEFAULT_CLIENT_ID,
+    val spotifyRedirectUri: String = DEFAULT_REDIRECT_URI,
+    val global: GlobalSettings = GlobalSettings(),
+    val master: MasterPlaylistSettings = MasterPlaylistSettings(),
+    val radio: RadioPlaylistSettings = RadioPlaylistSettings(),
+    val tooMuch: TooMuchPlaylistSettings = TooMuchPlaylistSettings(),
+    val schedule: ScheduleSettings = ScheduleSettings(),
+    val updates: UpdateSettings = UpdateSettings()
+) {
+    fun resolveFor(role: ManagedPlaylistRole): EffectivePlaylistSettings {
+        val overrides = when (role) {
+            ManagedPlaylistRole.MASTER -> master.overrides
+            ManagedPlaylistRole.RADIO -> radio.overrides
+            ManagedPlaylistRole.TOO_MUCH -> tooMuch.overrides
+        }
+        val playlistsToInclude = when (role) {
+            ManagedPlaylistRole.MASTER -> master.playlistsToIncludeOverride ?: global.playlistsToInclude
+            else -> global.playlistsToInclude
+        }
+        val applyArtistTooMuch = when (role) {
+            ManagedPlaylistRole.MASTER -> overrides.artistIHearTooMuchOverride ?: global.artistIHearTooMuchEnabled
+            ManagedPlaylistRole.RADIO -> overrides.artistIHearTooMuchOverride ?: radio.applyArtistTooMuchPenalty
+            ManagedPlaylistRole.TOO_MUCH -> overrides.artistIHearTooMuchOverride ?: global.artistIHearTooMuchEnabled
+        }
+        val applyExcluded = when (role) {
+            ManagedPlaylistRole.MASTER -> master.applyExcludedWords
+            ManagedPlaylistRole.RADIO -> radio.applyExcludedWords
+            ManagedPlaylistRole.TOO_MUCH -> false
+        }
+        return EffectivePlaylistSettings(
+            role = role,
+            playlistsToInclude = playlistsToInclude,
+            weightModifier = overrides.weightModifierOverride ?: global.weightModifier,
+            artistIHearTooMuchEnabled = applyArtistTooMuch,
+            artistBlacklistEnabled = overrides.artistBlacklistOverride ?: global.artistBlacklistEnabled,
+            manualArtistBlacklist = overrides.manualArtistBlacklistOverride ?: global.manualArtistBlacklist,
+            excludedWords = overrides.excludedWordsOverride ?: global.excludedWords,
+            applyExcludedWords = applyExcluded,
+            weighting = overrides.weightingOverride ?: global.weighting
+        )
+    }
+
+    companion object {
+        const val DEFAULT_CLIENT_ID = "bb8442290b7d4656835f9f2472717ca2"
+        const val DEFAULT_REDIRECT_URI = "playlistrx://callback"
+    }
+}
+
+data class EffectivePlaylistSettings(
+    val role: ManagedPlaylistRole,
+    val playlistsToInclude: List<String>,
+    val weightModifier: Float,
+    val artistIHearTooMuchEnabled: Boolean,
+    val artistBlacklistEnabled: Boolean,
+    val manualArtistBlacklist: List<String>,
+    val excludedWords: List<String>,
+    val applyExcludedWords: Boolean,
+    val weighting: WeightingConfig
+)

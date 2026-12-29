@@ -1,0 +1,30 @@
+# Local SDK & machine paths
+local.properties
+
+# Signing credentials (NEVER commit real keystores or passwords)
+keystore.properties
+*.jks
+*.keystore
+keystore/
+
+# Gradle & build caches
+.gradle/
+build/
+app/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE files
+.idea/
+*.iml
+.cxx/
+captures/
+.externalNativeBuild/
+
+# Python local artifacts
+__pycache__/
+.cache
+*.pyc
+
+# OS files
+.DS_Store
+Thumbs.db

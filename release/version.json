@@ -1,0 +1,8 @@
+﻿{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/gcfrxbots/PlaylistRX/raw/main/release/PlaylistRX-release.apk",
+  "releaseNotes": "Initial Android release of PlaylistRX with Pharmacy Rx red theme, handmade artwork, per-playlist overrides, 3:00 AM background refills, and GitHub self-updater.",
+  "sha256": "f91fa9b1c90b121542653b270ba6719a206cf76112d081f9ce2d10857def50d6",
+  "publishedAt": "2026-12-29T15:20:31Z"
+}

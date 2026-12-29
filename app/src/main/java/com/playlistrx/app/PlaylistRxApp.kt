@@ -1,0 +1,68 @@
+package com.playlistrx.app
+
+import android.app.Application
+import com.playlistrx.app.data.spotify.SpotifyApiClient
+import com.playlistrx.app.data.spotify.SpotifyAuthManager
+import com.playlistrx.app.data.storage.CacheRepository
+import com.playlistrx.app.data.storage.SecureTokenStore
+import com.playlistrx.app.data.storage.SettingsRepository
+import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.PlaylistProcessor
+import com.playlistrx.app.updater.GitHubUpdateManager
+import com.playlistrx.app.updater.UpdateScheduler
+import com.playlistrx.app.worker.RefillScheduler
+import com.playlistrx.app.worker.RefillWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class PlaylistRxApp : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    lateinit var tokenStore: SecureTokenStore
+        private set
+    lateinit var settingsRepository: SettingsRepository
+        private set
+    lateinit var cacheRepository: CacheRepository
+        private set
+    lateinit var authManager: SpotifyAuthManager
+        private set
+    lateinit var apiClient: SpotifyApiClient
+        private set
+    lateinit var processor: PlaylistProcessor
+        private set
+    lateinit var updateManager: GitHubUpdateManager
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        RefillWorker.ensureChannels(this)
+
+        tokenStore = SecureTokenStore(this)
+        settingsRepository = SettingsRepository(this)
+        cacheRepository = CacheRepository(this)
+        authManager = SpotifyAuthManager(this, tokenStore)
+        apiClient = SpotifyApiClient(
+            authManager = authManager,
+            clientIdProvider = { settingsRepository.getSettings().spotifyClientId }
+        )
+        processor = PlaylistProcessor(
+            gateway = apiClient,
+            coverProvider = ::loadCoverBytes
+        )
+        updateManager = GitHubUpdateManager(this)
+
+        appScope.launch {
+            cacheRepository.load()
+            val settings = settingsRepository.getSettings()
+            RefillScheduler.scheduleNext(this@PlaylistRxApp, settings.schedule)
+            UpdateScheduler.schedule(this@PlaylistRxApp, settings.updates)
+        }
+    }
+
+    fun loadCoverBytes(role: ManagedPlaylistRole): ByteArray? = runCatching {
+        assets.open(role.coverAssetPath).use { it.readBytes() }
+    }.getOrNull()
+}

@@ -1,0 +1,134 @@
+package com.playlistrx.app
+
+import com.playlistrx.app.domain.AppSettings
+import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.PlaylistOverrideConfig
+import com.playlistrx.app.domain.TrackMetadata
+import com.playlistrx.app.domain.WeightCalculator
+import com.playlistrx.app.domain.WeightingConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WeightCalculatorTest {
+
+    private fun defaultEffective(modifier: Float = 1f) =
+        AppSettings().copy(
+            global = AppSettings().global.copy(weightModifier = modifier)
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+
+    @Test
+    fun freshSongGetsFullWeight() {
+        val track = TrackMetadata(id = "t1", name = "Fresh Tune", artistName = "Indie Band")
+        val eval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), defaultEffective())
+        assertFalse(eval.isBlacklisted)
+        assertEquals(10f, eval.finalWeight, 0.01f)
+        assertEquals(1f, eval.inclusionProbability, 0.01f)
+        assertTrue(eval.breakdown.isEmpty())
+    }
+
+    @Test
+    fun tooMuchOccurrencesScaleProperly() {
+        val track = TrackMetadata(id = "t1", name = "Song", artistName = "Artist")
+        val eff = defaultEffective(1f)
+
+        assertEquals(5f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 1), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        assertEquals(3f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 2), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        assertEquals(1f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 3), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        assertEquals(1f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 5), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+    }
+
+    @Test
+    fun topTracksTiersMatchPythonLogic() {
+        val track = TrackMetadata(id = "t1", name = "Hit", artistName = "Pop")
+        val eff = defaultEffective(1f)
+
+        // pos < 50 => -5
+        assertEquals(5f, WeightCalculator.evaluate(track, mapOf("t1" to 0), emptyMap(), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        assertEquals(5f, WeightCalculator.evaluate(track, mapOf("t1" to 49), emptyMap(), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        // pos 50..99 => -4
+        assertEquals(6f, WeightCalculator.evaluate(track, mapOf("t1" to 50), emptyMap(), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        // pos 100..199 => -3
+        assertEquals(7f, WeightCalculator.evaluate(track, mapOf("t1" to 199), emptyMap(), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        // pos >= 200 => 0 penalty
+        assertEquals(10f, WeightCalculator.evaluate(track, mapOf("t1" to 200), emptyMap(), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+    }
+
+    @Test
+    fun artistFatigueAndAutoBlacklistWork() {
+        val track = TrackMetadata(id = "t1", name = "Track", artistName = "Overplayed Artist")
+        val eff = defaultEffective(1f)
+
+        assertEquals(8f, WeightCalculator.evaluate(track, emptyMap(), emptyMap(), mapOf("Overplayed Artist" to 3), emptySet(), eff).finalWeight, 0.01f)
+        assertEquals(7f, WeightCalculator.evaluate(track, emptyMap(), emptyMap(), mapOf("Overplayed Artist" to 6), emptySet(), eff).finalWeight, 0.01f)
+
+        val bl = WeightCalculator.evaluate(
+            track = track,
+            topPositions = emptyMap(),
+            tooMuchCounts = emptyMap(),
+            artistTooMuchCountsByName = mapOf("Overplayed Artist" to 10),
+            autoBlacklistedArtistNames = setOf("Overplayed Artist"),
+            settings = eff
+        )
+        assertTrue(bl.isBlacklisted)
+        assertEquals(0f, bl.finalWeight, 0.01f)
+        assertEquals(0f, bl.inclusionProbability, 0.01f)
+    }
+
+    @Test
+    fun manualBlacklistSubstringIsCaseInsensitive() {
+        val track = TrackMetadata(id = "t1", name = "Song", artistName = "The Annoying Band")
+        val settings = AppSettings().copy(
+            global = AppSettings().global.copy(manualArtistBlacklist = listOf("annoying"))
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+        val eval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), settings)
+        assertTrue(eval.isBlacklisted)
+    }
+
+    @Test
+    fun weightModifierAndClampAreApplied() {
+        val track = TrackMetadata(id = "t1", name = "Song", artistName = "Artist")
+        val eff = defaultEffective(1.5f)
+        // Too much 1x => -5 * 1.5 = -7.5 => 2.5
+        assertEquals(2.5f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 1), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+        // Too much 2x => -7 * 1.5 = -10.5 => clamped to 0
+        assertEquals(0f, WeightCalculator.evaluate(track, emptyMap(), mapOf("t1" to 2), emptyMap(), emptySet(), eff).finalWeight, 0.01f)
+    }
+
+    @Test
+    fun playlistOverridesTakePrecedenceOverGlobals() {
+        val app = AppSettings(
+            global = AppSettings().global.copy(
+                weightModifier = 1.0f,
+                artistBlacklistEnabled = true,
+                weighting = WeightingConfig(tooMuchOncePenalty = 5f)
+            ),
+            master = AppSettings().master.copy(
+                overrides = PlaylistOverrideConfig(
+                    weightModifierOverride = 2.0f,
+                    artistBlacklistOverride = false,
+                    weightingOverride = WeightingConfig(tooMuchOncePenalty = 3f)
+                )
+            )
+        )
+        val masterEff = app.resolveFor(ManagedPlaylistRole.MASTER)
+        val radioEff = app.resolveFor(ManagedPlaylistRole.RADIO)
+
+        assertEquals(2.0f, masterEff.weightModifier, 0.01f)
+        assertFalse(masterEff.artistBlacklistEnabled)
+        assertEquals(3f, masterEff.weighting.tooMuchOncePenalty, 0.01f)
+
+        // Radio still inherits globals
+        assertEquals(1.0f, radioEff.weightModifier, 0.01f)
+        assertTrue(radioEff.artistBlacklistEnabled)
+        assertEquals(5f, radioEff.weighting.tooMuchOncePenalty, 0.01f)
+    }
+
+    @Test
+    fun excludedTitleWordsCheckWorks() {
+        assertTrue(WeightCalculator.isTitleExcluded("My Song (Live at Red Rocks)", listOf("Live", "Commentary")))
+        assertTrue(WeightCalculator.isTitleExcluded("Alive in Color", listOf("Live")))
+        assertFalse(WeightCalculator.isTitleExcluded("Studio Version", listOf("Live", "Documentary")))
+    }
+}

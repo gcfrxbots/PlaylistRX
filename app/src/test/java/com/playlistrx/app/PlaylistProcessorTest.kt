@@ -1,0 +1,164 @@
+package com.playlistrx.app
+
+import com.playlistrx.app.data.spotify.ManagedPlaylistGuard
+import com.playlistrx.app.data.spotify.SpotifyGateway
+import com.playlistrx.app.domain.AppSettings
+import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.PlaylistProcessor
+import com.playlistrx.app.domain.PlaylistSummaryOption
+import com.playlistrx.app.domain.SpotifyUserProfile
+import com.playlistrx.app.domain.TrackMetadata
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class PlaylistProcessorTest {
+
+    private class FakeSpotifyGateway : SpotifyGateway {
+        override var apiCallCount: Int = 0
+        override fun resetApiCallCount() { apiCallCount = 0 }
+
+        val trackWrites = mutableListOf<Pair<String, String>>() // (action, playlistId)
+        val coverWrites = mutableListOf<String>()
+        val playlists = mutableMapOf<String, MutableList<String>>(
+            "pl_chill" to mutableListOf("s1", "s2", "s3", "s4", "s5", "s_dup", "s_bl"),
+            "pl_dw" to mutableListOf("dw1"),
+            "pl_master" to mutableListOf("s1"),
+            "pl_radio" to mutableListOf(),
+            "pl_toomuch" to mutableListOf("bl1", "bl2", "bl3")
+        )
+        val playlistNames = mutableMapOf(
+            "Chill" to "pl_chill",
+            "Discover Weekly" to "pl_dw",
+            "[RX] Master" to "pl_master",
+            "[RX] Radio" to "pl_radio",
+            "[RX] Songs I Hear Too Much" to "pl_toomuch"
+        )
+        val trackCatalog = mapOf(
+            "s1" to TrackMetadata("s1", "Alpha", "GoodArtist", "a_good"),
+            "s2" to TrackMetadata("s2", "Beta", "GoodArtist", "a_good"),
+            "s3" to TrackMetadata("s3", "Gamma", "IndieBand", "a_indie"),
+            "s4" to TrackMetadata("s4", "Delta", "IndieBand", "a_indie"),
+            "s5" to TrackMetadata("s5", "Epsilon", "FreshAct", "a_fresh"),
+            "s_dup" to TrackMetadata("s_dup", "Alpha", "GoodArtist", "a_good"), // duplicate name+artist
+            "s_bl" to TrackMetadata("s_bl", "Sick Song", "TiredArtist", "a_tired"),
+            "bl1" to TrackMetadata("bl1", "T1", "TiredArtist", "a_tired"),
+            "bl2" to TrackMetadata("bl2", "T2", "TiredArtist", "a_tired"),
+            "bl3" to TrackMetadata("bl3", "T3", "TiredArtist", "a_tired"),
+            "dw1" to TrackMetadata("dw1", "Discovery", "NewAct", "a_new"),
+            "r1" to TrackMetadata("r1", "Radio Track 1", "GoodArtist", "a_good"),
+            "r_live" to TrackMetadata("r_live", "Radio Track (Live)", "GoodArtist", "a_good")
+        )
+
+        override suspend fun getCurrentUser() = SpotifyUserProfile("u1", "Grant")
+        override suspend fun getAllUserPlaylists() = emptyList<PlaylistSummaryOption>()
+        override suspend fun findPlaylistIdByName(name: String): String? = playlistNames[name]
+
+        override suspend fun getOrCreateManagedPlaylist(
+            role: ManagedPlaylistRole,
+            name: String,
+            description: String,
+            guard: ManagedPlaylistGuard
+        ): String {
+            val id = playlistNames[name]!!
+            guard.register(role, id, name, "u1")
+            return id
+        }
+
+        override suspend fun getPlaylistTracks(playlistId: String): List<String> {
+            apiCallCount++
+            return playlists[playlistId].orEmpty().toList()
+        }
+
+        override suspend fun getLikedTracks(onBatch: (Int) -> Unit): List<String> = emptyList()
+        override suspend fun getUserTopTracks(maxTracks: Int, timeRange: String): List<String> = emptyList()
+
+        override suspend fun getTracksInfo(trackIds: List<String>, onProgress: (Int, Int) -> Unit): Map<String, TrackMetadata> {
+            apiCallCount++
+            return trackIds.mapNotNull { id -> trackCatalog[id]?.let { id to it } }.toMap()
+        }
+
+        override suspend fun getArtistTopTracks(artistId: String, artistName: String, market: String): List<TrackMetadata> {
+            apiCallCount++
+            return if (artistId == "a_good") listOf(trackCatalog["r1"]!!, trackCatalog["r_live"]!!) else emptyList()
+        }
+
+        override suspend fun clearManagedPlaylist(playlistId: String, guard: ManagedPlaylistGuard) {
+            guard.requireTrackWriteAllowed(playlistId)
+            trackWrites += "CLEAR" to playlistId
+            playlists[playlistId]?.clear()
+            apiCallCount++
+        }
+
+        override suspend fun addTracksToManagedPlaylist(playlistId: String, trackIds: List<String>, guard: ManagedPlaylistGuard) {
+            guard.requireTrackWriteAllowed(playlistId)
+            trackWrites += "ADD" to playlistId
+            playlists[playlistId]?.addAll(trackIds)
+            apiCallCount++
+        }
+
+        override suspend fun uploadManagedPlaylistCover(playlistId: String, jpegBytes: ByteArray, guard: ManagedPlaylistGuard) {
+            guard.requireCoverWriteAllowed(playlistId)
+            coverWrites += playlistId
+            apiCallCount++
+        }
+    }
+
+    @Test
+    fun fullRunNeverModifiesSourceOrTooMuchPlaylistsAndFiltersProperly() = runTest {
+        val fake = FakeSpotifyGateway()
+        val processor = PlaylistProcessor(
+            gateway = fake,
+            coverProvider = { byteArrayOf(1, 2, 3) },
+            random = Random(42)
+        )
+
+        val settings = AppSettings(
+            global = AppSettings().global.copy(
+                playlistsToInclude = listOf("Chill"),
+                excludedWords = listOf("Live"),
+                assignPlaylistCovers = true,
+                weighting = AppSettings().global.weighting.copy(artistBlacklistMinSongs = 3)
+            ),
+            master = AppSettings().master.copy(
+                masterSongsLimit = 3,
+                includeRadioInMaster = true
+            ),
+            radio = AppSettings().radio.copy(
+                numberOfRadioArtists = 5,
+                radioArtistSongs = 5,
+                removeRadioSongsByWeight = false,
+                includeDiscoverWeeklyInRadio = true
+            )
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Test")
+
+        // Verify strict safety invariant: track writes ONLY hit Master & Radio
+        val writtenPlaylistIds = fake.trackWrites.map { it.second }.toSet()
+        assertEquals(setOf("pl_master", "pl_radio"), writtenPlaylistIds)
+        assertFalse(writtenPlaylistIds.contains("pl_chill"))
+        assertFalse(writtenPlaylistIds.contains("pl_dw"))
+        assertFalse(writtenPlaylistIds.contains("pl_toomuch"))
+
+        // Verify covers uploaded to all 3 [RX] playlists and NOTHING else
+        assertEquals(setOf("pl_master", "pl_radio", "pl_toomuch"), fake.coverWrites.toSet())
+
+        // Verify blacklisted artist was excluded from Master
+        val masterTracks = fake.playlists["pl_master"]!!
+        assertFalse(masterTracks.contains("s_bl"))
+
+        // Verify Radio excluded "Live" track and included Discover Weekly
+        val radioTracks = fake.playlists["pl_radio"]!!
+        assertTrue(radioTracks.contains("dw1"))
+        assertTrue(radioTracks.contains("r1"))
+        assertFalse(radioTracks.contains("r_live"))
+
+        // Verify Master truncated to 3 BEFORE mixing Radio (2 tracks: dw1, r1) => total 5
+        assertEquals(5, masterTracks.size)
+        assertTrue(result.record.success)
+    }
+}

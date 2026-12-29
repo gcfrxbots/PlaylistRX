@@ -1,0 +1,270 @@
+package com.playlistrx.app.domain
+
+import kotlin.math.roundToInt
+
+/**
+ * Pure, deterministic port of PlaylistRX.py's track & artist weight formula.
+ * Every threshold, penalty, modifier, and clamp value comes from [EffectivePlaylistSettings].
+ */
+object WeightCalculator {
+
+    fun evaluate(
+        track: TrackMetadata,
+        topPositions: Map<String, Int>,
+        tooMuchCounts: Map<String, Int>,
+        artistTooMuchCountsByName: Map<String, Int>,
+        autoBlacklistedArtistNames: Set<String>,
+        settings: EffectivePlaylistSettings
+    ): WeightEvaluation {
+        val cfg = settings.weighting
+        val modifier = settings.weightModifier.coerceAtLeast(0f)
+        val breakdown = mutableListOf<WeightAdjustment>()
+
+        val tmCount = tooMuchCounts[track.id] ?: 0
+        val topIdx = topPositions[track.id] // 0-based index like PlaylistRX.py
+        val artistCount = findArtistTooMuchCount(track.artistName, artistTooMuchCountsByName)
+
+        // Check blacklist (case-insensitive substring match, mirroring PlaylistRX.py)
+        if (settings.artistBlacklistEnabled) {
+            val matchedAuto = autoBlacklistedArtistNames.firstOrNull { bl ->
+                bl.isNotBlank() && track.artistName.contains(bl, ignoreCase = true)
+            }
+            if (matchedAuto != null) {
+                return WeightEvaluation(
+                    baseWeight = cfg.baseWeight,
+                    finalWeight = 0f,
+                    inclusionProbability = 0f,
+                    isBlacklisted = true,
+                    blacklistReason = "Auto-blacklisted ($matchedAuto has ${cfg.artistBlacklistMinSongs}+ songs in Too Much)",
+                    tooMuchOccurrences = tmCount,
+                    topTrackRank = topIdx?.plus(1),
+                    artistTooMuchCount = artistCount,
+                    breakdown = listOf(
+                        WeightAdjustment(
+                            label = "Blacklisted Artist",
+                            delta = -cfg.baseWeight,
+                            detail = "Matched '$matchedAuto' (${cfg.artistBlacklistMinSongs}+ songs in Too Much)"
+                        )
+                    )
+                )
+            }
+
+            val matchedManual = settings.manualArtistBlacklist.firstOrNull { bl ->
+                bl.isNotBlank() && track.artistName.contains(bl.trim(), ignoreCase = true)
+            }
+            if (matchedManual != null) {
+                return WeightEvaluation(
+                    baseWeight = cfg.baseWeight,
+                    finalWeight = 0f,
+                    inclusionProbability = 0f,
+                    isBlacklisted = true,
+                    blacklistReason = "Manual blacklist match ('$matchedManual')",
+                    tooMuchOccurrences = tmCount,
+                    topTrackRank = topIdx?.plus(1),
+                    artistTooMuchCount = artistCount,
+                    breakdown = listOf(
+                        WeightAdjustment(
+                            label = "Manual Blacklist",
+                            delta = -cfg.baseWeight,
+                            detail = "Matched '$matchedManual'"
+                        )
+                    )
+                )
+            }
+        }
+
+        var weight = cfg.baseWeight
+
+        // 1. "Songs I Hear Too Much" occurrences penalty
+        val tmBasePenalty = when {
+            tmCount <= 0 -> 0f
+            tmCount == 1 -> cfg.tooMuchOncePenalty
+            tmCount == 2 -> cfg.tooMuchTwicePenalty
+            else -> cfg.tooMuchThreePlusPenalty
+        }
+        if (tmBasePenalty > 0f && modifier > 0f) {
+            val delta = -(tmBasePenalty * modifier)
+            weight += delta
+            val label = when {
+                tmCount == 1 -> "In Too Much (1×)"
+                tmCount == 2 -> "In Too Much (2×)"
+                else -> "In Too Much (${tmCount}×)"
+            }
+            breakdown += WeightAdjustment(
+                label = label,
+                delta = roundTenth(delta),
+                detail = "-${trimNum(tmBasePenalty)} × ${trimNum(modifier)} modifier"
+            )
+        }
+
+        // 2. Top tracks rank penalty (0-based idx matching Python: pos < 50 / < 100 / < 200)
+        if (topIdx != null) {
+            val topBasePenalty = when {
+                topIdx < cfg.topTier1MaxRank -> cfg.topTier1Penalty
+                topIdx < cfg.topTier2MaxRank -> cfg.topTier2Penalty
+                topIdx < cfg.topTier3MaxRank -> cfg.topTier3Penalty
+                else -> 0f
+            }
+            if (topBasePenalty > 0f && modifier > 0f) {
+                val delta = -(topBasePenalty * modifier)
+                weight += delta
+                breakdown += WeightAdjustment(
+                    label = "Top Track #${topIdx + 1}",
+                    delta = roundTenth(delta),
+                    detail = "-${trimNum(topBasePenalty)} × ${trimNum(modifier)} modifier"
+                )
+            }
+        }
+
+        // 3. Artist fatigue penalty (3+ songs / 6+ songs in Too Much)
+        if (settings.artistIHearTooMuchEnabled && artistCount >= cfg.artistTooMuchTier1MinSongs) {
+            val artistBasePenalty = when {
+                artistCount >= cfg.artistTooMuchTier2MinSongs -> cfg.artistTooMuchTier2Penalty
+                artistCount >= cfg.artistTooMuchTier1MinSongs -> cfg.artistTooMuchTier1Penalty
+                else -> 0f
+            }
+            if (artistBasePenalty > 0f && modifier > 0f) {
+                val delta = -(artistBasePenalty * modifier)
+                weight += delta
+                breakdown += WeightAdjustment(
+                    label = "Artist Fatigue ($artistCount songs)",
+                    delta = roundTenth(delta),
+                    detail = "-${trimNum(artistBasePenalty)} × ${trimNum(modifier)} modifier"
+                )
+            }
+        }
+
+        val clamped = weight.coerceIn(cfg.minWeight, cfg.maxWeight)
+        val finalWeight = roundTenth(clamped)
+        val denominator = if (cfg.baseWeight > 0f) cfg.baseWeight else 10f
+        val probability = (finalWeight / denominator).coerceIn(0f, 1f)
+
+        return WeightEvaluation(
+            baseWeight = cfg.baseWeight,
+            finalWeight = finalWeight,
+            inclusionProbability = probability,
+            isBlacklisted = false,
+            blacklistReason = null,
+            tooMuchOccurrences = tmCount,
+            topTrackRank = topIdx?.plus(1),
+            artistTooMuchCount = artistCount,
+            breakdown = breakdown
+        )
+    }
+
+    fun isTitleExcluded(title: String, excludedWords: List<String>): Boolean {
+        if (excludedWords.isEmpty() || title.isBlank()) return false
+        return excludedWords.any { word ->
+            val trimmed = word.trim()
+            trimmed.isNotEmpty() && title.contains(trimmed, ignoreCase = true)
+        }
+    }
+
+    fun computeArtistTooMuchCounts(
+        tooMuchTrackIds: List<String>,
+        trackInfo: Map<String, TrackMetadata>
+    ): Map<String, Int> {
+        val counts = linkedMapOf<String, Int>()
+        for (tid in tooMuchTrackIds) {
+            val artist = trackInfo[tid]?.artistName?.takeIf { it.isNotBlank() } ?: continue
+            counts[artist] = (counts[artist] ?: 0) + 1
+        }
+        return counts
+    }
+
+    fun computeAutoBlacklistedArtists(
+        artistCountsByName: Map<String, Int>,
+        threshold: Int
+    ): Set<String> {
+        if (threshold <= 0) return emptySet()
+        return artistCountsByName.filterValues { it >= threshold }.keys.toSet()
+    }
+
+    fun computeArtistFatigueList(
+        artistCountsByName: Map<String, Int>,
+        trackInfo: Map<String, TrackMetadata>,
+        cfg: WeightingConfig,
+        weightModifier: Float,
+        blacklistEnabled: Boolean
+    ): List<ArtistFatigueEntry> {
+        val artistIdByName = trackInfo.values
+            .filter { it.artistName.isNotBlank() && !it.artistId.isNullOrBlank() }
+            .associate { it.artistName to it.artistId }
+        return artistCountsByName.entries
+            .sortedByDescending { it.value }
+            .map { (name, count) ->
+                val isBlacklisted = blacklistEnabled && count >= cfg.artistBlacklistMinSongs
+                val penalty = when {
+                    isBlacklisted -> cfg.baseWeight
+                    count >= cfg.artistTooMuchTier2MinSongs -> cfg.artistTooMuchTier2Penalty * weightModifier
+                    count >= cfg.artistTooMuchTier1MinSongs -> cfg.artistTooMuchTier1Penalty * weightModifier
+                    else -> 0f
+                }
+                ArtistFatigueEntry(
+                    artistName = name,
+                    artistId = artistIdByName[name],
+                    tooMuchSongCount = count,
+                    isBlacklisted = isBlacklisted,
+                    appliedPenalty = roundTenth(penalty)
+                )
+            }
+    }
+
+    fun simulate(
+        tooMuchCount: Int,
+        topRankOneBased: Int?,
+        artistTooMuchCount: Int,
+        config: WeightingConfig,
+        weightModifier: Float,
+        artistTooMuchEnabled: Boolean,
+        artistBlacklistEnabled: Boolean
+    ): WeightEvaluation {
+        val sampleTrack = TrackMetadata(
+            id = "sim_track",
+            name = "Simulated Song",
+            artistName = "Simulated Artist"
+        )
+        val topPositions = if (topRankOneBased != null && topRankOneBased > 0) {
+            mapOf(sampleTrack.id to (topRankOneBased - 1))
+        } else emptyMap()
+        val tooMuchCounts = if (tooMuchCount > 0) {
+            mapOf(sampleTrack.id to tooMuchCount)
+        } else emptyMap()
+        val artistCounts = if (artistTooMuchCount > 0) {
+            mapOf(sampleTrack.artistName to artistTooMuchCount)
+        } else emptyMap()
+        val autoBlacklisted = if (artistBlacklistEnabled) {
+            computeAutoBlacklistedArtists(artistCounts, config.artistBlacklistMinSongs)
+        } else emptySet()
+
+        val effective = EffectivePlaylistSettings(
+            role = ManagedPlaylistRole.MASTER,
+            playlistsToInclude = emptyList(),
+            weightModifier = weightModifier,
+            artistIHearTooMuchEnabled = artistTooMuchEnabled,
+            artistBlacklistEnabled = artistBlacklistEnabled,
+            manualArtistBlacklist = emptyList(),
+            excludedWords = emptyList(),
+            applyExcludedWords = false,
+            weighting = config
+        )
+        return evaluate(sampleTrack, topPositions, tooMuchCounts, artistCounts, autoBlacklisted, effective)
+    }
+
+    private fun findArtistTooMuchCount(
+        artistName: String,
+        artistCountsByName: Map<String, Int>
+    ): Int {
+        artistCountsByName[artistName]?.let { return it }
+        return artistCountsByName.entries
+            .firstOrNull { it.key.equals(artistName, ignoreCase = true) }
+            ?.value ?: 0
+    }
+
+    fun roundTenth(value: Float): Float = (value * 10f).roundToInt() / 10f
+
+    fun trimNum(value: Float): String {
+        val r = roundTenth(value)
+        return if (r == r.toInt().toFloat()) r.toInt().toString() else r.toString()
+    }
+}

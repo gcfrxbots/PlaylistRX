@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rx_bg">#101012</color>
+    <color name="rx_surface">#18181C</color>
+    <color name="rx_red">#C41E2E</color>
+    <color name="rx_red_bright">#E34252</color>
+    <color name="rx_cream">#F3EEE9</color>
+    <color name="ic_launcher_background">#101012</color>
+</resources>
