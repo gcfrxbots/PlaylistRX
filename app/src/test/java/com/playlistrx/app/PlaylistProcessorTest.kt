@@ -6,6 +6,7 @@ import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistProcessor
 import com.playlistrx.app.domain.PlaylistSummaryOption
+import com.playlistrx.app.domain.RejectionCategory
 import com.playlistrx.app.domain.SpotifyUserProfile
 import com.playlistrx.app.domain.TrackMetadata
 import kotlinx.coroutines.test.runTest
@@ -160,5 +161,13 @@ class PlaylistProcessorTest {
         // Verify Master truncated to 3 BEFORE mixing Radio (2 tracks: dw1, r1) => total 5
         assertEquals(5, masterTracks.size)
         assertTrue(result.record.success)
+
+        // Verify rejected songs and reasons were captured for searchability
+        val masterRejected = result.snapshots[ManagedPlaylistRole.MASTER.name]!!.rejectedTracks
+        val radioRejected = result.snapshots[ManagedPlaylistRole.RADIO.name]!!.rejectedTracks
+        assertTrue(masterRejected.any { it.category == RejectionCategory.BLACKLISTED_ARTIST && it.track.id == "s_bl" })
+        assertTrue(masterRejected.any { it.category == RejectionCategory.DEDUPLICATED })
+        assertTrue(masterRejected.any { it.category == RejectionCategory.MASTER_CAP_TRUNCATED })
+        assertTrue(radioRejected.any { it.category == RejectionCategory.EXCLUDED_WORD && it.track.id == "r_live" })
     }
 }

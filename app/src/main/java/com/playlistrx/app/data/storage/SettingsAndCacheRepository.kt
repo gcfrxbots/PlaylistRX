@@ -203,10 +203,17 @@ class CacheRepository(private val context: Context) {
         logs: List<String>
     ) {
         val current = _state.value
+        // Preserve rejected tracks from the last generation run during read-only syncs
+        val merged = snapshots.mapValues { (key, snap) ->
+            val prevRejected = current.snapshots[key]?.rejectedTracks.orEmpty()
+            if (snap.rejectedTracks.isEmpty() && prevRejected.isNotEmpty()) {
+                snap.copy(rejectedTracks = prevRejected)
+            } else snap
+        }
         persist(
             current.copy(
                 userProfile = userProfile,
-                snapshots = snapshots,
+                snapshots = merged,
                 lastLogLines = (current.lastLogLines + logs).takeLast(250),
                 lastSyncEpochMs = System.currentTimeMillis()
             )

@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 2,
-  "versionName": "1.1.0",
+  "versionCode": 3,
+  "versionName": "1.2.0",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "New rxdev-core-style updater with Main/Dev buttons, parchment theme, and notebook tabs.",
-  "sha256": "135dc62382a177798c2e9a6fe5a460802c57ef539bd755cbc0d245ce4587c65e",
-  "publishedAt": "2026-12-29T18:08:12Z"
+  "releaseNotes": "Sample 2 gradient PRx logo, prescription-paper design, 3 tabs (Home, Playlists, Settings), rejected-song search, and full per-playlist overrides.",
+  "sha256": "2f9566d479abf2e480e5e0e5d026aceaeb42033802213c8949ea9ce648b4b2fe",
+  "publishedAt": "2026-12-29T20:25:23Z"
 }

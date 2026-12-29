@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-29T18:08:12Z",
+  "updatedAtUtc": "2026-12-29T20:25:23Z",
   "app": {
-    "versionCode": 2,
-    "versionName": "1.1.0",
+    "versionCode": 3,
+    "versionName": "1.2.0",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "135dc62382a177798c2e9a6fe5a460802c57ef539bd755cbc0d245ce4587c65e",
-    "sizeBytes": 9004101,
-    "notes": "Port rxdev-core self-updater with simple Main / Dev channel buttons, cache-busted manifest fetches, strict SHA-256 verification, and parchment theme."
+    "sha256": "2f9566d479abf2e480e5e0e5d026aceaeb42033802213c8949ea9ce648b4b2fe",
+    "sizeBytes": 9032669,
+    "notes": "Sample 2 gradient PRx logo, lined prescription-paper visual design, 3-tab navigation (Home, Playlists, Settings), rejected-song search with reasons, and full per-playlist global overrides."
   }
 }

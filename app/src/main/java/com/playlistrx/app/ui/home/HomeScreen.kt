@@ -43,12 +43,15 @@ import com.playlistrx.app.domain.ProcessingProgress
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
+import com.playlistrx.app.ui.components.RxDivider
+import com.playlistrx.app.ui.components.RxPaperCanvas
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.coverDrawableRes
 import com.playlistrx.app.ui.components.formatRelativeTime
 import com.playlistrx.app.ui.components.weightColors
 import com.playlistrx.app.ui.theme.RxBorder
+import com.playlistrx.app.ui.theme.RxBorderSubtle
 import com.playlistrx.app.ui.theme.RxCanvas
 import com.playlistrx.app.ui.theme.RxIcons
 import com.playlistrx.app.ui.theme.RxInk
@@ -76,276 +79,327 @@ fun HomeScreen(
     onOpenPlaylist: (ManagedPlaylistRole) -> Unit,
     onOpenUpdates: () -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(RxCanvas),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Top header bar
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(RxSurface)
-                            .border(1.dp, RxBorder, RoundedCornerShape(8.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        RxIcons.RxMonogram(size = 26.dp)
-                    }
-                    Column {
-                        Text(
-                            text = "PlaylistRX",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 21.sp)
-                        )
-                        Text(
-                            text = "Smart Spotify Shuffler",
-                            style = MaterialTheme.typography.labelSmall.copy(color = RxTextMuted)
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RxSurface)
-                        .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
-                        .clickable(enabled = !isSyncing && !processing.isRunning) { onSyncNow() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        RxIcons.RefreshArc(
-                            color = if (isSyncing) RxRedBright else RxInk,
-                            size = 15.dp
-                        )
-                        Text(
-                            text = if (isSyncing) "Syncing…" else "Sync",
-                            fontFamily = RxMonoFont,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isSyncing) RxRedBright else RxInk
-                        )
-                    }
-                }
-            }
-        }
-
-        // Update available banner
-        val remoteApp = updateState.manifest?.app
-        if (updateState.updateAvailable && !updateState.isDowngrade && remoteApp != null) {
+    RxPaperCanvas {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Top header bar
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenUpdates() },
-                    shape = RoundedCornerShape(10.dp),
-                    color = RxRedWash,
-                    border = BorderStroke(1.dp, RxRed)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Update Available · v${remoteApp.versionName}",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = remoteApp.notes.ifBlank { "Tap to download from GitHub" },
-                                style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        RxBadgeTag("INSTALL", fg = RxOnRed, bg = RxRed)
-                    }
-                }
-            }
-        }
-
-        // Notepad summary card with Run Now button
-        item {
-            RxCard(accentBorder = true) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "℞  PLAYLIST PAD",
-                        fontFamily = RxMonoFont,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                        color = RxRedBright
-                    )
-                    Text(
-                        text = "RUN #${cache.runHistory.size.coerceAtLeast(1).toString().padStart(3, '0')}",
-                        fontFamily = RxMonoFont,
-                        fontSize = 10.sp,
-                        color = RxTextMuted
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Column {
-                    Text(
-                        text = cache.userProfile?.displayName ?: "Connected Spotify Account",
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    val lastRun = cache.runHistory.firstOrNull { it.success }?.completedAtEpochMs
-                        ?: cache.lastSyncEpochMs
-                    Text(
-                        text = "Last run: ${formatRelativeTime(lastRun)}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Quick status metric box
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RxCanvas)
-                        .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PadMetric(
-                        label = "NEXT RUN",
-                        value = RefillScheduler.formatNextRunLabel(settings.schedule)
-                    )
-                    PadMetric(
-                        label = "STRICTNESS",
-                        value = "${WeightCalculator.trimNum(settings.global.weightModifier)}×"
-                    )
-                    PadMetric(
-                        label = "SOURCES",
-                        value = "${settings.resolveFor(ManagedPlaylistRole.MASTER).playlistsToInclude.size} lists"
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                AnimatedVisibility(visible = processing.isRunning) {
-                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(RxSurface)
+                                .border(1.dp, RxBorder, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
+                            RxIcons.RxMonogram(size = 28.dp)
+                        }
+                        Column {
                             Text(
-                                text = processing.stage,
-                                style = MaterialTheme.typography.titleSmall.copy(color = RxRedBright)
+                                text = "PlaylistRX",
+                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 21.sp)
                             )
                             Text(
-                                text = "${(processing.percent * 100).toInt()}%",
-                                fontFamily = RxMonoFont,
-                                fontSize = 12.sp,
-                                color = RxInk
+                                text = "Smart Spotify Shuffler",
+                                style = MaterialTheme.typography.labelSmall.copy(color = RxTextMuted)
                             )
                         }
-                        Spacer(Modifier.height(4.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(RxSurface)
+                            .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
+                            .clickable(enabled = !isSyncing && !processing.isRunning) { onSyncNow() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RxIcons.RefreshArc(
+                                color = if (isSyncing) RxRedBright else RxInk,
+                                size = 15.dp
+                            )
+                            Text(
+                                text = if (isSyncing) "Syncing…" else "Sync",
+                                fontFamily = RxMonoFont,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSyncing) RxRedBright else RxInk
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Update available banner
+            val remoteApp = updateState.manifest?.app
+            if (updateState.updateAvailable && !updateState.isDowngrade && remoteApp != null) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenUpdates() },
+                        shape = RoundedCornerShape(6.dp),
+                        color = RxRedWash,
+                        border = BorderStroke(1.dp, RxRed)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Update Available · v${remoteApp.versionName}",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = remoteApp.notes.ifBlank { "Tap to download from GitHub" },
+                                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            RxBadgeTag("INSTALL", fg = RxOnRed, bg = RxRed)
+                        }
+                    }
+                }
+            }
+
+            // Printed pad summary card with double top rule & form-grid cells
+            item {
+                RxCard(accentBorder = true) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RxIcons.RxMonogram(size = 16.dp)
+                            Text(
+                                text = "PLAYLIST PAD",
+                                fontFamily = RxMonoFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.3.sp,
+                                color = RxRedBright
+                            )
+                        }
                         Text(
-                            text = processing.detail,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "NO. ${cache.runHistory.size.coerceAtLeast(1).toString().padStart(4, '0')}",
+                            fontFamily = RxMonoFont,
+                            fontSize = 10.sp,
+                            color = RxTextMuted
+                        )
+                    }
+
+                    RxDivider()
+
+                    Column {
+                        Text(
+                            text = "ACCOUNT",
+                            fontFamily = RxMonoFont,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                            color = RxTextMuted
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = cache.userProfile?.displayName ?: "Connected Spotify Account",
+                            style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { processing.percent.coerceIn(0.02f, 1f) },
+                        Spacer(Modifier.height(2.dp))
+                        val lastRun = cache.runHistory.firstOrNull { it.success }?.completedAtEpochMs
+                            ?: cache.lastSyncEpochMs
+                        Text(
+                            text = "Last run: ${formatRelativeTime(lastRun)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Printed-form metric grid with vertical ink rules
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(RxCanvas)
+                            .border(1.dp, RxBorder, RoundedCornerShape(4.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PadFormCell(
+                            label = "NEXT RUN",
+                            value = RefillScheduler.formatNextRunLabel(settings.schedule),
+                            modifier = Modifier.weight(1.3f)
+                        )
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                            color = RxRed,
-                            trackColor = RxSurfaceElevated
+                                .width(1.dp)
+                                .height(46.dp)
+                                .background(RxBorderSubtle)
+                        )
+                        PadFormCell(
+                            label = "STRICTNESS",
+                            value = "${WeightCalculator.trimNum(settings.global.weightModifier)}×",
+                            modifier = Modifier.weight(0.85f)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(46.dp)
+                                .background(RxBorderSubtle)
+                        )
+                        PadFormCell(
+                            label = "SOURCES",
+                            value = "${settings.resolveFor(ManagedPlaylistRole.MASTER).playlistsToInclude.size} lists",
+                            modifier = Modifier.weight(0.8f)
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    AnimatedVisibility(visible = processing.isRunning) {
+                        Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = processing.stage,
+                                    style = MaterialTheme.typography.titleSmall.copy(color = RxRedBright)
+                                )
+                                Text(
+                                    text = "${(processing.percent * 100).toInt()}%",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 12.sp,
+                                    color = RxInk
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = processing.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { processing.percent.coerceIn(0.02f, 1f) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape),
+                                color = RxRed,
+                                trackColor = RxSurfaceElevated
+                            )
+                        }
+                    }
+
+                    RxPrimaryButton(
+                        text = if (processing.isRunning) "Running PlaylistRX…" else "Run Now",
+                        onClick = onRunNow,
+                        enabled = !processing.isRunning,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Subtle printed pad footer line
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(1.dp)
+                                .background(RxBorderSubtle)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "READ-ONLY SOURCES",
+                            fontFamily = RxMonoFont,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.8.sp,
+                            color = RxTextMuted
                         )
                     }
                 }
+            }
 
-                RxPrimaryButton(
-                    text = if (processing.isRunning) "Running PlaylistRX…" else "Run Now",
-                    onClick = onRunNow,
-                    enabled = !processing.isRunning,
-                    modifier = Modifier.fillMaxWidth()
+            // Section Header
+            item {
+                RxSectionHeader(
+                    title = "Your [RX] Playlists",
+                    subtitle = "Tap any playlist to view songs, weights, and playlist-specific settings"
                 )
             }
-        }
 
-        // Section Header for the 3 generated playlists
-        item {
-            RxSectionHeader(
-                title = "Your [RX] Playlists",
-                subtitle = "Tap any playlist to view songs, weights, and playlist-specific settings"
+            val roles = listOf(
+                ManagedPlaylistRole.MASTER,
+                ManagedPlaylistRole.RADIO,
+                ManagedPlaylistRole.TOO_MUCH
             )
-        }
-
-        val roles = listOf(
-            ManagedPlaylistRole.MASTER,
-            ManagedPlaylistRole.RADIO,
-            ManagedPlaylistRole.TOO_MUCH
-        )
-        items(roles.size) { idx ->
-            val role = roles[idx]
-            val snapshot = cache.snapshotFor(role)
-            PlaylistNotepadCard(
-                role = role,
-                settings = settings,
-                snapshot = snapshot,
-                onClick = { onOpenPlaylist(role) }
-            )
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RxIcons.MusicNote(color = RxTextMuted, size = 12.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Source playlists & Too Much tracks are strictly read-only",
-                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
+            items(roles.size) { idx ->
+                val role = roles[idx]
+                val snapshot = cache.snapshotFor(role)
+                PlaylistNotepadCard(
+                    role = role,
+                    settings = settings,
+                    snapshot = snapshot,
+                    onClick = { onOpenPlaylist(role) }
                 )
+            }
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RxIcons.MusicNote(color = RxTextMuted, size = 12.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Source playlists & Too Much tracks are strictly read-only",
+                        style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PadMetric(label: String, value: String) {
-    Column {
+private fun PadFormCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
         Text(
             text = label,
             fontFamily = RxMonoFont,
-            fontSize = 9.sp,
+            fontSize = 8.sp,
             letterSpacing = 0.7.sp,
             color = RxTextMuted
         )
@@ -353,9 +407,11 @@ private fun PadMetric(label: String, value: String) {
         Text(
             text = value,
             fontFamily = RxMonoFont,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = RxInk
+            color = RxInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -393,31 +449,22 @@ private fun PlaylistNotepadCard(
     }
 
     val trackCount = snapshot?.tracks?.size ?: 0
+    val rejectedCount = snapshot?.rejectedTracks?.size ?: 0
     val avgWeight = snapshot?.averageWeight ?: 0f
     val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(10.dp),
-        color = RxSurface,
-        border = BorderStroke(1.dp, RxBorder)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    RxCard(modifier = Modifier.clickable { onClick() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(role.coverDrawableRes()),
                 contentDescription = "$playlistName cover art",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
+                    .size(70.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -443,24 +490,19 @@ private fun PlaylistNotepadCard(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RxBadgeTag(
-                        text = "$trackCount SONGS",
-                        fg = RxInk,
-                        bg = RxSurfaceElevated
-                    )
+                    RxBadgeTag(text = "$trackCount SONGS", fg = RxInk, bg = RxSurfaceElevated)
                     if (trackCount > 0) {
-                        RxBadgeTag(
-                            text = "AVG ${WeightCalculator.trimNum(avgWeight)}",
-                            fg = wFg,
-                            bg = wBg
-                        )
+                        RxBadgeTag(text = "AVG ${WeightCalculator.trimNum(avgWeight)}", fg = wFg, bg = wBg)
+                    }
+                    if (rejectedCount > 0) {
+                        RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
                     }
                 }
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(4.dp))
             RxIcons.ChevronRight(color = RxTextMuted, size = 18.dp)
         }
     }

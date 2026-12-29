@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -37,6 +38,9 @@ object RxIcons {
             val ox = -w * 0.01f
             val oy = -h * 0.02f
 
+            val legStart = Offset(w * 0.43f + ox, h * 0.48f + oy)
+            val legEnd = Offset(w * 0.78f + ox, h * 0.84f + oy)
+
             // 1. X cross-stroke (deepest oxblood red, bottom layer)
             drawLine(
                 color = xStrokeColor,
@@ -46,11 +50,20 @@ object RxIcons {
                 cap = StrokeCap.Round
             )
 
-            // 2. R diagonal leg (core Rx red, middle layer)
+            // 2. R diagonal leg (Sample 2: gradient from P color into X color, holding X color past intersection)
+            val legBrush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to pColor,
+                    0.64f to xStrokeColor,
+                    1.0f to xStrokeColor
+                ),
+                start = legStart,
+                end = legEnd
+            )
             drawLine(
-                color = rLegColor,
-                start = Offset(w * 0.43f + ox, h * 0.48f + oy),
-                end = Offset(w * 0.78f + ox, h * 0.84f + oy),
+                brush = legBrush,
+                start = legStart,
+                end = legEnd,
                 strokeWidth = stroke.width,
                 cap = StrokeCap.Round
             )
@@ -68,6 +81,31 @@ object RxIcons {
                 lineTo(w * 0.24f + ox, h * 0.48f + oy)
             }
             drawPath(pPath, color = pColor, style = stroke)
+        }
+    }
+
+    @Composable
+    fun PlaylistStack(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
+        Canvas(modifier = modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            val sw = w * 0.085f
+            val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            // Back stacked card edge
+            drawLine(color, Offset(w * 0.28f, h * 0.16f), Offset(w * 0.78f, h * 0.16f), sw * 0.85f, StrokeCap.Round)
+            // Front playlist sheet
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(w * 0.18f, h * 0.26f),
+                size = Size(w * 0.64f, h * 0.60f),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                style = stroke
+            )
+            // Song rows + tiny note dot
+            drawLine(color, Offset(w * 0.30f, h * 0.44f), Offset(w * 0.70f, h * 0.44f), sw * 0.85f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.30f, h * 0.58f), Offset(w * 0.62f, h * 0.58f), sw * 0.85f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.30f, h * 0.72f), Offset(w * 0.52f, h * 0.72f), sw * 0.85f, StrokeCap.Round)
+            drawCircle(color = color, radius = w * 0.055f, center = Offset(w * 0.67f, h * 0.70f))
         }
     }
 

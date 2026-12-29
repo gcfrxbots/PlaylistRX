@@ -11,6 +11,9 @@ val RxSurfacePressed = Color(0xFFE3D8C3)
 val RxBorder = Color(0xFF3F3A35)         // Crisp light-black ink outline for frames & tabs
 val RxBorderSubtle = Color(0xFFD5CBB8)   // Faint ruled-paper divider line
 val RxBorderStrong = Color(0xFF1F1D1A)   // Darker ink for focused fields & active edges
+val RxPaperRule = Color(0xFFE4DAC6)      // Subtle lined-paper horizontal rules
+val RxPaperMargin = Color(0xFFE5C4C4)    // Faint vintage red vertical margin rule
+val RxPaperShadow = Color(0xFFD9CEBA)    // Crisp flat offset paper-slip shadow
 
 // Signature PlaylistRX Red Pen Accents
 val RxRed = Color(0xFFC41E2E)

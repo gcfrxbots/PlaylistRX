@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -35,7 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,22 +47,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.ui.MainViewModel
 import com.playlistrx.app.ui.auth.AuthScreen
 import com.playlistrx.app.ui.home.HomeScreen
-import com.playlistrx.app.ui.playlist.PlaylistDetailScreen
-import com.playlistrx.app.ui.schedule.ScheduleScreen
+import com.playlistrx.app.ui.playlist.PlaylistsScreen
 import com.playlistrx.app.ui.settings.SettingsScreen
 import com.playlistrx.app.ui.theme.PlaylistRxTheme
 import com.playlistrx.app.ui.theme.RxBorder
@@ -74,7 +70,6 @@ import com.playlistrx.app.ui.theme.RxSurfaceElevated
 import com.playlistrx.app.ui.theme.RxTabStripBg
 import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
-import com.playlistrx.app.ui.weighting.WeightingScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -133,13 +128,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private object Routes {
-    const val HOME = "home"
-    const val WEIGHT = "weight"
-    const val FREQUENCY = "frequency"
-    const val SETTINGS = "settings"
-    const val PLAYLIST_DETAIL = "playlist/{role}"
-    fun playlistDetail(role: ManagedPlaylistRole) = "playlist/${role.name}"
+private enum class MainTab(val label: String) {
+    HOME("Home"),
+    PLAYLISTS("Playlists"),
+    SETTINGS("Settings")
 }
 
 @Composable
@@ -168,6 +160,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     }
 
     if (!isAuthenticated) {
+        val activityContext = LocalContext.current
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -182,7 +175,6 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                val activityContext = androidx.compose.ui.platform.LocalContext.current
                 AuthScreen(
                     initialClientId = settings.spotifyClientId,
                     initialRedirectUri = settings.spotifyRedirectUri,
@@ -203,10 +195,10 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
         return
     }
 
-    val navController = rememberNavController()
-    val backStack by navController.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route
-    val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.WEIGHT, Routes.FREQUENCY, Routes.SETTINGS)
+    var currentTab by remember { mutableStateOf(MainTab.HOME) }
+    var selectedPlaylistRole by remember { mutableStateOf(ManagedPlaylistRole.MASTER) }
+    var settingsSubTab by remember { mutableIntStateOf(0) } // 0=Global, 1=History & Logs, 2=App & Account
+    val activityContext = LocalContext.current
 
     Scaffold(
         modifier = Modifier
@@ -216,112 +208,87 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
         containerColor = RxCanvas,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showBottomBar) {
-                NotebookBottomTabs(
-                    currentRoute = currentRoute ?: Routes.HOME,
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                )
-            }
+            NotebookBottomTabs(
+                currentTab = currentTab,
+                onSelect = { currentTab = it }
+            )
         }
     ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
         ) {
-            composable(Routes.HOME) {
-                HomeScreen(
-                    settings = settings,
-                    cache = cache,
-                    processing = processing,
-                    isSyncing = isSyncing,
-                    updateState = updateState,
-                    onRunNow = viewModel::runPrescriptionNow,
-                    onSyncNow = viewModel::syncCurrentPlaylists,
-                    onOpenPlaylist = { role -> navController.navigate(Routes.playlistDetail(role)) },
-                    onOpenUpdates = {
-                        navController.navigate(Routes.SETTINGS) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+            when (currentTab) {
+                MainTab.HOME -> {
+                    HomeScreen(
+                        settings = settings,
+                        cache = cache,
+                        processing = processing,
+                        isSyncing = isSyncing,
+                        updateState = updateState,
+                        onRunNow = viewModel::runPrescriptionNow,
+                        onSyncNow = viewModel::syncCurrentPlaylists,
+                        onOpenPlaylist = { role ->
+                            selectedPlaylistRole = role
+                            currentTab = MainTab.PLAYLISTS
+                        },
+                        onOpenUpdates = {
+                            settingsSubTab = 2
+                            currentTab = MainTab.SETTINGS
                         }
-                    }
-                )
-            }
-            composable(
-                route = Routes.PLAYLIST_DETAIL,
-                arguments = listOf(navArgument("role") { type = NavType.StringType })
-            ) { entry ->
-                val roleName = entry.arguments?.getString("role") ?: ManagedPlaylistRole.MASTER.name
-                val role = runCatching { ManagedPlaylistRole.valueOf(roleName) }
-                    .getOrDefault(ManagedPlaylistRole.MASTER)
-                PlaylistDetailScreen(
-                    role = role,
-                    settings = settings,
-                    snapshot = cache.snapshotFor(role),
-                    availablePlaylists = availablePlaylists,
-                    loadingPlaylists = loadingPlaylists,
-                    onBack = { navController.popBackStack() },
-                    onUpdateSettings = viewModel::updateSettings,
-                    onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
-                    onRunNow = viewModel::runPrescriptionNow
-                )
-            }
-            composable(Routes.WEIGHT) {
-                WeightingScreen(
-                    settings = settings,
-                    onUpdateSettings = viewModel::updateSettings
-                )
-            }
-            composable(Routes.FREQUENCY) {
-                ScheduleScreen(
-                    settings = settings,
-                    cache = cache,
-                    processing = processing,
-                    onUpdateSettings = viewModel::updateSettings,
-                    onRunNow = viewModel::runPrescriptionNow
-                )
-            }
-            composable(Routes.SETTINGS) {
-                val activityContext = androidx.compose.ui.platform.LocalContext.current
-                SettingsScreen(
-                    settings = settings,
-                    cache = cache,
-                    updateState = updateState,
-                    availablePlaylists = availablePlaylists,
-                    loadingPlaylists = loadingPlaylists,
-                    onUpdateSettings = viewModel::updateSettings,
-                    onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
-                    onReapplyCovers = viewModel::reapplyPlaylistCoversNow,
-                    onSelectUpdateBranch = viewModel::selectUpdateBranch,
-                    onCheckUpdates = viewModel::checkForUpdatesNow,
-                    onToggleAutoCheck = viewModel::setAutoCheckUpdates,
-                    onInstallUpdate = { viewModel.downloadAndInstallUpdate(activityContext) },
-                    onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(activityContext) },
-                    onExportJson = viewModel::exportConfigJson,
-                    onImportJson = viewModel::importConfigJson,
-                    onLogout = viewModel::logout
-                )
+                    )
+                }
+                MainTab.PLAYLISTS -> {
+                    PlaylistsScreen(
+                        selectedRole = selectedPlaylistRole,
+                        onSelectRole = { selectedPlaylistRole = it },
+                        settings = settings,
+                        cache = cache,
+                        availablePlaylists = availablePlaylists,
+                        loadingPlaylists = loadingPlaylists,
+                        onUpdateSettings = viewModel::updateSettings,
+                        onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
+                        onRunNow = viewModel::runPrescriptionNow
+                    )
+                }
+                MainTab.SETTINGS -> {
+                    SettingsScreen(
+                        selectedSubTab = settingsSubTab,
+                        onSelectSubTab = { settingsSubTab = it },
+                        settings = settings,
+                        cache = cache,
+                        processing = processing,
+                        updateState = updateState,
+                        availablePlaylists = availablePlaylists,
+                        loadingPlaylists = loadingPlaylists,
+                        onUpdateSettings = viewModel::updateSettings,
+                        onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
+                        onRunNow = viewModel::runPrescriptionNow,
+                        onReapplyCovers = viewModel::reapplyPlaylistCoversNow,
+                        onSelectUpdateBranch = viewModel::selectUpdateBranch,
+                        onCheckUpdates = viewModel::checkForUpdatesNow,
+                        onToggleAutoCheck = viewModel::setAutoCheckUpdates,
+                        onInstallUpdate = { viewModel.downloadAndInstallUpdate(activityContext) },
+                        onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(activityContext) },
+                        onExportJson = viewModel::exportConfigJson,
+                        onImportJson = viewModel::importConfigJson,
+                        onLogout = viewModel::logout
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Physical notebook divider tabs anchored at the bottom of the parchment page.
- * The active tab seamlessly merges upward into the page canvas (no top rule line),
- * while inactive manila tabs tuck neatly beneath the light-black ink divider rule.
+ * Physical notebook divider tabs anchored at the bottom of the parchment pad.
+ * Exactly 3 tabs: Home, Playlists, Settings.
  */
 @Composable
 private fun NotebookBottomTabs(
-    currentRoute: String,
-    onNavigate: (String) -> Unit
+    currentTab: MainTab,
+    onSelect: (MainTab) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -332,36 +299,29 @@ private fun NotebookBottomTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Top
         ) {
             NotebookTabItem(
-                label = "Home",
-                selected = currentRoute == Routes.HOME,
+                label = MainTab.HOME.label,
+                selected = currentTab == MainTab.HOME,
                 modifier = Modifier.weight(1f),
-                onClick = { onNavigate(Routes.HOME) }
+                onClick = { onSelect(MainTab.HOME) }
             ) { color -> RxIcons.NotebookHome(color = color, size = 20.dp) }
 
             NotebookTabItem(
-                label = "Weight",
-                selected = currentRoute == Routes.WEIGHT,
+                label = MainTab.PLAYLISTS.label,
+                selected = currentTab == MainTab.PLAYLISTS,
                 modifier = Modifier.weight(1f),
-                onClick = { onNavigate(Routes.WEIGHT) }
-            ) { color -> RxIcons.WeightScale(color = color, size = 20.dp) }
+                onClick = { onSelect(MainTab.PLAYLISTS) }
+            ) { color -> RxIcons.PlaylistStack(color = color, size = 20.dp) }
 
             NotebookTabItem(
-                label = "Frequency",
-                selected = currentRoute == Routes.FREQUENCY,
+                label = MainTab.SETTINGS.label,
+                selected = currentTab == MainTab.SETTINGS,
                 modifier = Modifier.weight(1f),
-                onClick = { onNavigate(Routes.FREQUENCY) }
-            ) { color -> RxIcons.FrequencyClock(color = color, size = 20.dp) }
-
-            NotebookTabItem(
-                label = "Settings",
-                selected = currentRoute == Routes.SETTINGS,
-                modifier = Modifier.weight(1f),
-                onClick = { onNavigate(Routes.SETTINGS) }
+                onClick = { onSelect(MainTab.SETTINGS) }
             ) { color -> RxIcons.MixerSliders(color = color, size = 20.dp) }
         }
         Spacer(Modifier.height(6.dp))
@@ -393,7 +353,6 @@ private fun NotebookTabItem(
             val r = 12.dp.toPx()
             val strokePx = 1.dp.toPx()
 
-            // Fill tab paper shape
             val fillPath = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
@@ -405,7 +364,6 @@ private fun NotebookTabItem(
             }
             drawPath(fillPath, color = tabBg)
 
-            // Ink border around left, bottom, and right edges
             val borderPath = Path().apply {
                 moveTo(strokePx / 2f, 0f)
                 lineTo(strokePx / 2f, h - r)
@@ -416,7 +374,6 @@ private fun NotebookTabItem(
             }
             drawPath(borderPath, color = RxBorder, style = Stroke(width = strokePx))
 
-            // Draw top divider line ONLY on inactive tabs so the active tab fuses into the page!
             if (!selected) {
                 drawLine(
                     color = RxBorder,
@@ -425,11 +382,10 @@ private fun NotebookTabItem(
                     strokeWidth = strokePx
                 )
             } else {
-                // Crisp red bookmark stripe at the bottom of the active tab
                 drawRoundRect(
                     color = RxRed,
-                    topLeft = Offset(w * 0.24f, h - 5.dp.toPx()),
-                    size = Size(w * 0.52f, 3.dp.toPx()),
+                    topLeft = Offset(w * 0.28f, h - 5.dp.toPx()),
+                    size = Size(w * 0.44f, 3.dp.toPx()),
                     cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
                 )
             }
@@ -447,7 +403,7 @@ private fun NotebookTabItem(
             Text(
                 text = label,
                 fontFamily = RxMonoFont,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = textColor,
                 maxLines = 1

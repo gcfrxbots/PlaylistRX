@@ -102,19 +102,39 @@ class PlaylistProcessor(
                 guard = guard
             )
 
-            // Fetch top tracks
-            val topCount = settings.global.topTracksCount.coerceIn(0, 500)
-            update(
-                "Reading History",
-                "Fetching your top $topCount tracks…",
-                0.14f,
-                "Fetching top $topCount tracks (${settings.global.topTracksTimeRange.apiValue})"
-            )
-            val topTrackIds = if (topCount > 0) {
-                gateway.getUserTopTracks(topCount, settings.global.topTracksTimeRange.apiValue)
-            } else emptyList()
-            val topPositions = topTrackIds.withIndex().associate { (idx, tid) -> tid to idx }
-            log("Fetched ${topTrackIds.size} top tracks")
+            val masterEffective = settings.resolveFor(ManagedPlaylistRole.MASTER)
+            val radioEffective = settings.resolveFor(ManagedPlaylistRole.RADIO)
+            val tooMuchEffective = settings.resolveFor(ManagedPlaylistRole.TOO_MUCH)
+
+            // Fetch top tracks (supports per-playlist count & time range overrides)
+            val topTracksByRange = mutableMapOf<String, List<String>>()
+            val requestedRanges = listOf(masterEffective, radioEffective, tooMuchEffective)
+                .groupBy { it.topTracksTimeRange.apiValue }
+            requestedRanges.forEach { (rangeApi, effs) ->
+                val maxForRange = effs.maxOf { it.topTracksCount }.coerceIn(0, 500)
+                if (maxForRange > 0) {
+                    update(
+                        "Reading History",
+                        "Fetching your top $maxForRange tracks…",
+                        0.14f,
+                        "Fetching top $maxForRange tracks ($rangeApi)"
+                    )
+                    topTracksByRange[rangeApi] = gateway.getUserTopTracks(maxForRange, rangeApi)
+                    log("Fetched ${topTracksByRange[rangeApi]?.size ?: 0} top tracks ($rangeApi)")
+                } else {
+                    topTracksByRange[rangeApi] = emptyList()
+                }
+            }
+            fun topPositionsFor(eff: EffectivePlaylistSettings): Map<String, Int> =
+                topTracksByRange[eff.topTracksTimeRange.apiValue]
+                    .orEmpty()
+                    .take(eff.topTracksCount.coerceIn(0, 500))
+                    .withIndex()
+                    .associate { (idx, tid) -> tid to idx }
+
+            val masterTopPositions = topPositionsFor(masterEffective)
+            val radioTopPositions = topPositionsFor(radioEffective)
+            val tooMuchTopPositions = topPositionsFor(tooMuchEffective)
 
             // Read "Songs I Hear Too Much" (STRICTLY READ-ONLY for tracks)
             update("Analyzing Fatigue", "Reading $tooMuchName…", 0.22f, "Reading $tooMuchName")
@@ -129,9 +149,6 @@ class PlaylistProcessor(
             } else emptyMap()
 
             val artistTooMuchCounts = WeightCalculator.computeArtistTooMuchCounts(tooMuchRawIds, tooMuchInfo)
-            val masterEffective = settings.resolveFor(ManagedPlaylistRole.MASTER)
-            val radioEffective = settings.resolveFor(ManagedPlaylistRole.RADIO)
-            val tooMuchEffective = settings.resolveFor(ManagedPlaylistRole.TOO_MUCH)
 
             val masterAutoBlacklist = WeightCalculator.computeAutoBlacklistedArtists(
                 artistTooMuchCounts, masterEffective.weighting.artistBlacklistMinSongs
@@ -224,6 +241,8 @@ class PlaylistProcessor(
             log("Selected ${chosenArtistIds.size} seed artists for Radio")
 
             var radioFilteredOut = 0
+            val radioRejected = mutableListOf<RejectedTrackEntry>()
+            val masterRejected = mutableListOf<RejectedTrackEntry>()
             chosenArtistIds.forEachIndexed { idx, artistId ->
                 val artistName = artistIdToName[artistId] ?: "Unknown"
                 val progressFrac = 0.40f + 0.25f * ((idx + 1).toFloat() / chosenArtistIds.size.coerceAtLeast(1))
@@ -233,12 +252,33 @@ class PlaylistProcessor(
                     progressFrac
                 )
 
-                val isBlacklisted = radioEffective.artistBlacklistEnabled && (
-                    radioAutoBlacklist.any { artistName.contains(it, ignoreCase = true) } ||
-                        radioEffective.manualArtistBlacklist.any { it.isNotBlank() && artistName.contains(it.trim(), ignoreCase = true) }
-                    )
-                if (isBlacklisted) {
+                val matchedAutoBl = if (radioEffective.artistBlacklistEnabled) {
+                    radioAutoBlacklist.firstOrNull { artistName.contains(it, ignoreCase = true) }
+                } else null
+                val matchedManualBl = if (radioEffective.artistBlacklistEnabled && matchedAutoBl == null) {
+                    radioEffective.manualArtistBlacklist.firstOrNull {
+                        it.isNotBlank() && artistName.contains(it.trim(), ignoreCase = true)
+                    }
+                } else null
+                if (matchedAutoBl != null || matchedManualBl != null) {
+                    val reason = if (matchedAutoBl != null) {
+                        "Auto-blacklisted artist '$matchedAutoBl' (${radioEffective.weighting.artistBlacklistMinSongs}+ songs in Too Much)"
+                    } else {
+                        "Manual artist blacklist match ('$matchedManualBl')"
+                    }
                     log("  Radio skipped blacklisted artist: $artistName")
+                    // Record seed tracks by this artist as rejected for searchability
+                    seedInfo.values.filter { it.artistId == artistId }.forEach { seedMeta ->
+                        val eval = WeightCalculator.evaluate(
+                            seedMeta, radioTopPositions, tooMuchCounts, artistTooMuchCounts, radioAutoBlacklist, radioEffective
+                        )
+                        radioRejected += RejectedTrackEntry(
+                            track = seedMeta,
+                            reason = reason,
+                            category = RejectionCategory.BLACKLISTED_ARTIST,
+                            evaluation = eval
+                        )
+                    }
                     return@forEachIndexed
                 }
 
@@ -253,22 +293,36 @@ class PlaylistProcessor(
                 val eligible = mutableListOf<String>()
                 for (t in topSongs) {
                     radioTrackMetadataCache.putIfAbsent(t.id, t)
-                    if (radioEffective.applyExcludedWords &&
-                        WeightCalculator.isTitleExcluded(t.name, radioEffective.excludedWords)
-                    ) {
+                    val eval = WeightCalculator.evaluate(
+                        track = t,
+                        topPositions = radioTopPositions,
+                        tooMuchCounts = tooMuchCounts,
+                        artistTooMuchCountsByName = artistTooMuchCounts,
+                        autoBlacklistedArtistNames = radioAutoBlacklist,
+                        settings = radioEffective
+                    )
+                    val matchedWord = if (radioEffective.applyExcludedWords) {
+                        WeightCalculator.findMatchingExcludedWord(t.name, radioEffective.excludedWords)
+                    } else null
+                    if (matchedWord != null) {
+                        radioRejected += RejectedTrackEntry(
+                            track = t,
+                            reason = "Title contains excluded word \"$matchedWord\"",
+                            category = RejectionCategory.EXCLUDED_WORD,
+                            evaluation = eval
+                        )
                         continue
                     }
                     if (settings.radio.removeRadioSongsByWeight) {
-                        val eval = WeightCalculator.evaluate(
-                            track = t,
-                            topPositions = topPositions,
-                            tooMuchCounts = tooMuchCounts,
-                            artistTooMuchCountsByName = artistTooMuchCounts,
-                            autoBlacklistedArtistNames = radioAutoBlacklist,
-                            settings = radioEffective
-                        )
                         if (random.nextDouble() >= eval.inclusionProbability.toDouble()) {
                             radioFilteredOut++
+                            val pct = (eval.inclusionProbability * 100f).toInt()
+                            radioRejected += RejectedTrackEntry(
+                                track = t,
+                                reason = "Did not pass weight roll (weight ${WeightCalculator.trimNum(eval.finalWeight)}, $pct% chance)",
+                                category = RejectionCategory.WEIGHT_ROLLED_OUT,
+                                evaluation = eval
+                            )
                             continue
                         }
                     }
@@ -310,36 +364,62 @@ class PlaylistProcessor(
             val dedupMap = linkedMapOf<String, TrackMetadata>()
             for (tid in uniqueSourceIds) {
                 val meta = radioTrackMetadataCache[tid] ?: continue
-                val key = if (settings.global.deduplicateByTitleAndArtist) {
+                val key = if (masterEffective.deduplicateByTitleAndArtist) {
                     "${meta.name} - ${meta.artistName}"
                 } else {
                     meta.id
+                }
+                if (dedupMap.containsKey(key)) {
+                    val eval = WeightCalculator.evaluate(
+                        meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective
+                    )
+                    masterRejected += RejectedTrackEntry(
+                        track = meta,
+                        reason = "Duplicate of another track with the same title & artist",
+                        category = RejectionCategory.DEDUPLICATED,
+                        evaluation = eval
+                    )
                 }
                 dedupMap[key] = meta
             }
 
             val selectedMasterIds = mutableListOf<String>()
+            val masterEvalById = mutableMapOf<String, WeightEvaluation>()
             var masterBlacklistedCount = 0
             var masterExcludedTitleCount = 0
             var masterWeightedOutCount = 0
 
             for (meta in dedupMap.values) {
-                if (masterEffective.applyExcludedWords &&
-                    WeightCalculator.isTitleExcluded(meta.name, masterEffective.excludedWords)
-                ) {
-                    masterExcludedTitleCount++
-                    continue
-                }
                 val eval = WeightCalculator.evaluate(
                     track = meta,
-                    topPositions = topPositions,
+                    topPositions = masterTopPositions,
                     tooMuchCounts = tooMuchCounts,
                     artistTooMuchCountsByName = artistTooMuchCounts,
                     autoBlacklistedArtistNames = masterAutoBlacklist,
                     settings = masterEffective
                 )
+                masterEvalById[meta.id] = eval
+                val matchedWord = if (masterEffective.applyExcludedWords) {
+                    WeightCalculator.findMatchingExcludedWord(meta.name, masterEffective.excludedWords)
+                } else null
+                if (matchedWord != null) {
+                    masterExcludedTitleCount++
+                    masterRejected += RejectedTrackEntry(
+                        track = meta,
+                        reason = "Title contains excluded word \"$matchedWord\"",
+                        category = RejectionCategory.EXCLUDED_WORD,
+                        evaluation = eval
+                    )
+                    continue
+                }
                 if (eval.isBlacklisted) {
                     masterBlacklistedCount++
+                    masterRejected += RejectedTrackEntry(
+                        track = meta,
+                        reason = eval.blacklistReason ?: "Blacklisted artist",
+                        category = RejectionCategory.BLACKLISTED_ARTIST,
+                        evaluation = eval
+                    )
                     continue
                 }
                 val included = random.nextDouble() < eval.inclusionProbability.toDouble()
@@ -347,6 +427,13 @@ class PlaylistProcessor(
                     selectedMasterIds += meta.id
                 } else {
                     masterWeightedOutCount++
+                    val pct = (eval.inclusionProbability * 100f).toInt()
+                    masterRejected += RejectedTrackEntry(
+                        track = meta,
+                        reason = "Did not pass weight roll (weight ${WeightCalculator.trimNum(eval.finalWeight)}, $pct% chance)",
+                        category = RejectionCategory.WEIGHT_ROLLED_OUT,
+                        evaluation = eval
+                    )
                 }
             }
 
@@ -362,6 +449,18 @@ class PlaylistProcessor(
             }
             val truncatedMaster = if (preRadioMaster.size > masterLimit) {
                 log("Truncating Master from ${preRadioMaster.size} to $masterLimit before Radio mix")
+                preRadioMaster.drop(masterLimit).forEach { droppedId ->
+                    val meta = radioTrackMetadataCache[droppedId] ?: return@forEach
+                    val eval = masterEvalById[droppedId] ?: WeightCalculator.evaluate(
+                        meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective
+                    )
+                    masterRejected += RejectedTrackEntry(
+                        track = meta,
+                        reason = "Trimmed by Master songs cap ($masterLimit max before Radio mix)",
+                        category = RejectionCategory.MASTER_CAP_TRUNCATED,
+                        evaluation = eval
+                    )
+                }
                 preRadioMaster.take(masterLimit).toMutableList()
             } else {
                 preRadioMaster
@@ -418,12 +517,13 @@ class PlaylistProcessor(
                 description = "Generated by PlaylistRX - $today",
                 trackIds = finalMasterTracks,
                 trackInfo = radioTrackMetadataCache,
-                topPositions = topPositions,
+                topPositions = masterTopPositions,
                 tooMuchCounts = tooMuchCounts,
                 artistTooMuchCounts = artistTooMuchCounts,
                 autoBlacklisted = masterAutoBlacklist,
                 effective = masterEffective,
-                updatedAt = nowMs
+                updatedAt = nowMs,
+                rejectedTracks = masterRejected
             )
             val radioSnapshot = buildSnapshot(
                 role = ManagedPlaylistRole.RADIO,
@@ -432,12 +532,13 @@ class PlaylistProcessor(
                 description = "[RX] Radio generated by PlaylistRX - $today",
                 trackIds = finalRadioTracks,
                 trackInfo = radioTrackMetadataCache,
-                topPositions = topPositions,
+                topPositions = radioTopPositions,
                 tooMuchCounts = tooMuchCounts,
                 artistTooMuchCounts = artistTooMuchCounts,
                 autoBlacklisted = radioAutoBlacklist,
                 effective = radioEffective,
-                updatedAt = nowMs
+                updatedAt = nowMs,
+                rejectedTracks = radioRejected
             )
             val tooMuchSnapshot = buildSnapshot(
                 role = ManagedPlaylistRole.TOO_MUCH,
@@ -446,7 +547,7 @@ class PlaylistProcessor(
                 description = "Songs I Hear Too Much - curated by you",
                 trackIds = tooMuchRawIds,
                 trackInfo = radioTrackMetadataCache,
-                topPositions = topPositions,
+                topPositions = tooMuchTopPositions,
                 tooMuchCounts = tooMuchCounts,
                 artistTooMuchCounts = artistTooMuchCounts,
                 autoBlacklisted = tooMuchAutoBlacklist,
@@ -607,7 +708,8 @@ class PlaylistProcessor(
         autoBlacklisted: Set<String>,
         effective: EffectivePlaylistSettings,
         updatedAt: Long,
-        includeArtistFatigue: Boolean = false
+        includeArtistFatigue: Boolean = false,
+        rejectedTracks: List<RejectedTrackEntry> = emptyList()
     ): PlaylistSnapshot {
         val occurrenceTotals = linkedMapOf<String, Int>()
         for (tid in trackIds) occurrenceTotals[tid] = (occurrenceTotals[tid] ?: 0) + 1
@@ -650,6 +752,7 @@ class PlaylistProcessor(
             name = name,
             lastUpdatedEpochMs = updatedAt,
             tracks = entries,
+            rejectedTracks = rejectedTracks,
             artistFatigue = fatigue,
             averageWeight = avgWeight,
             blacklistedCount = blacklisted,

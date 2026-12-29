@@ -152,12 +152,15 @@ object WeightCalculator {
         )
     }
 
-    fun isTitleExcluded(title: String, excludedWords: List<String>): Boolean {
-        if (excludedWords.isEmpty() || title.isBlank()) return false
-        return excludedWords.any { word ->
+    fun isTitleExcluded(title: String, excludedWords: List<String>): Boolean =
+        findMatchingExcludedWord(title, excludedWords) != null
+
+    fun findMatchingExcludedWord(title: String, excludedWords: List<String>): String? {
+        if (excludedWords.isEmpty() || title.isBlank()) return null
+        return excludedWords.firstOrNull { word ->
             val trimmed = word.trim()
             trimmed.isNotEmpty() && title.contains(trimmed, ignoreCase = true)
-        }
+        }?.trim()
     }
 
     fun computeArtistTooMuchCounts(

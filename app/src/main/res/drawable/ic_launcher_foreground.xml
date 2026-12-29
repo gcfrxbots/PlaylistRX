@@ -1,14 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <!--
-        Programmatic PRx monogram (Option B, darker 3-tone flush)
-        Centered cleanly within Android's 66dp adaptive-icon safe zone.
-        Original normalized RxMonogram geometry scaled by 56 inside 108x108 (offset dx=25.44, dy=24.88).
+        Programmatic PRx monogram (Sample 2 — Blend Into X)
+        P: #DE5866 | R leg: gradient #DE5866 -> #941623 (reaches #941623 at X crossing t=0.64) | X cross: #941623
     -->
-    <!-- X cross-stroke (deepest oxblood red) -->
+    <!-- 1. X cross-stroke (deepest oxblood red, bottom layer) -->
     <path
         android:pathData="M69.12,56.24 L54.56,71.92"
         android:strokeColor="#941623"
@@ -16,15 +16,27 @@
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 
-    <!-- R diagonal leg (core Pharmacy Rx red) -->
+    <!-- 2. R diagonal leg (gradient from P color to X color, blending cleanly into X crossing) -->
     <path
         android:pathData="M49.52,51.76 L69.12,71.92"
-        android:strokeColor="#C41E2E"
         android:strokeWidth="5.88"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="49.52"
+                android:startY="51.76"
+                android:endX="69.12"
+                android:endY="71.92">
+                <item android:offset="0.0" android:color="#FFDE5866" />
+                <item android:offset="0.64" android:color="#FF941623" />
+                <item android:offset="1.0" android:color="#FF941623" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- P stem + rounded bowl (slightly lighter Pharmacy red, drawn on top) -->
+    <!-- 3. P stem + rounded bowl (slightly lighter red, top layer) -->
     <path
         android:pathData="M38.88,65.20 L38.88,36.08 L53.44,36.08 C63.52,36.08 63.52,51.76 53.44,51.76 L38.88,51.76"
         android:strokeColor="#DE5866"

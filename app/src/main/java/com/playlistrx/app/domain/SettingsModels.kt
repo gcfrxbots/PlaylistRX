@@ -91,6 +91,9 @@ data class PlaylistOverrideConfig(
     val artistBlacklistOverride: Boolean? = null,
     val manualArtistBlacklistOverride: List<String>? = null,
     val excludedWordsOverride: List<String>? = null,
+    val deduplicateByTitleAndArtistOverride: Boolean? = null,
+    val topTracksCountOverride: Int? = null,
+    val topTracksTimeRangeOverride: TopTracksTimeRange? = null,
     val weightingOverride: WeightingConfig? = null
 ) {
     val activeOverrideCount: Int
@@ -100,6 +103,9 @@ data class PlaylistOverrideConfig(
             artistBlacklistOverride,
             manualArtistBlacklistOverride,
             excludedWordsOverride,
+            deduplicateByTitleAndArtistOverride,
+            topTracksCountOverride,
+            topTracksTimeRangeOverride,
             weightingOverride
         ).size
 }
@@ -193,6 +199,9 @@ data class AppSettings(
             manualArtistBlacklist = overrides.manualArtistBlacklistOverride ?: global.manualArtistBlacklist,
             excludedWords = overrides.excludedWordsOverride ?: global.excludedWords,
             applyExcludedWords = applyExcluded,
+            deduplicateByTitleAndArtist = overrides.deduplicateByTitleAndArtistOverride ?: global.deduplicateByTitleAndArtist,
+            topTracksCount = overrides.topTracksCountOverride ?: global.topTracksCount,
+            topTracksTimeRange = overrides.topTracksTimeRangeOverride ?: global.topTracksTimeRange,
             weighting = overrides.weightingOverride ?: global.weighting
         )
     }
@@ -212,5 +221,8 @@ data class EffectivePlaylistSettings(
     val manualArtistBlacklist: List<String>,
     val excludedWords: List<String>,
     val applyExcludedWords: Boolean,
+    val deduplicateByTitleAndArtist: Boolean = true,
+    val topTracksCount: Int = 200,
+    val topTracksTimeRange: TopTracksTimeRange = TopTracksTimeRange.MEDIUM_TERM,
     val weighting: WeightingConfig
 )

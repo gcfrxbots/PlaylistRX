@@ -1,17 +1,20 @@
 package com.playlistrx.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,7 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +41,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +62,9 @@ import com.playlistrx.app.ui.theme.RxIcons
 import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
 import com.playlistrx.app.ui.theme.RxOnRed
+import com.playlistrx.app.ui.theme.RxPaperMargin
+import com.playlistrx.app.ui.theme.RxPaperRule
+import com.playlistrx.app.ui.theme.RxPaperShadow
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -87,28 +97,95 @@ fun weightColors(weight: Float, isBlacklisted: Boolean): Pair<Color, Color> = wh
     else -> WeightHealthy to WeightHealthyWash
 }
 
+/**
+ * Ruled prescription-paper background: warm parchment with subtle horizontal writing lines
+ * and a faint vintage red vertical margin rule along the left side.
+ */
+@Composable
+fun RxPaperCanvas(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(RxCanvas)
+            .drawBehind {
+                val ruleStep = 32.dp.toPx()
+                val ruleStroke = 1.dp.toPx()
+                var y = ruleStep
+                while (y < size.height) {
+                    drawLine(
+                        color = RxPaperRule,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = ruleStroke
+                    )
+                    y += ruleStep
+                }
+                val marginX = 12.dp.toPx()
+                drawLine(
+                    color = RxPaperMargin.copy(alpha = 0.7f),
+                    start = Offset(marginX, 0f),
+                    end = Offset(marginX, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            },
+        content = content
+    )
+}
+
 @Composable
 fun RxCard(
     modifier: Modifier = Modifier,
     accentBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = RxSurface,
-        border = BorderStroke(1.dp, RxBorder)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (accentBorder) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(RxRed)
+    val cornerDp = 6.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(end = 2.dp, bottom = 2.dp)
+            .drawBehind {
+                val offset = 2.dp.toPx()
+                drawRoundRect(
+                    color = RxPaperShadow,
+                    topLeft = Offset(offset, offset),
+                    size = Size(size.width, size.height),
+                    cornerRadius = CornerRadius(cornerDp.toPx(), cornerDp.toPx())
                 )
             }
-            Column(modifier = Modifier.padding(16.dp), content = content)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(cornerDp),
+            color = RxSurface,
+            border = BorderStroke(1.dp, RxBorder)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (accentBorder) {
+                    // Classic printed prescription-pad double header rule (dark ink + red rule)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .background(RxInk)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(RxSurface)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.5.dp)
+                            .background(RxRed)
+                    )
+                }
+                Column(modifier = Modifier.padding(16.dp), content = content)
+            }
         }
     }
 }
@@ -421,11 +498,20 @@ fun RxEditableChipList(
 
 @Composable
 fun RxDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(vertical = 8.dp),
-        thickness = 1.dp,
-        color = RxBorderSubtle
-    )
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .height(1.dp)
+    ) {
+        drawLine(
+            color = RxBorder.copy(alpha = 0.35f),
+            start = Offset(0f, 0f),
+            end = Offset(size.width, 0f),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
+        )
+    }
 }
 
 @Composable

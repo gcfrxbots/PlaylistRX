@@ -108,6 +108,8 @@ class WeightCalculatorTest {
                 overrides = PlaylistOverrideConfig(
                     weightModifierOverride = 2.0f,
                     artistBlacklistOverride = false,
+                    deduplicateByTitleAndArtistOverride = false,
+                    topTracksCountOverride = 50,
                     weightingOverride = WeightingConfig(tooMuchOncePenalty = 3f)
                 )
             )
@@ -117,11 +119,15 @@ class WeightCalculatorTest {
 
         assertEquals(2.0f, masterEff.weightModifier, 0.01f)
         assertFalse(masterEff.artistBlacklistEnabled)
+        assertFalse(masterEff.deduplicateByTitleAndArtist)
+        assertEquals(50, masterEff.topTracksCount)
         assertEquals(3f, masterEff.weighting.tooMuchOncePenalty, 0.01f)
 
         // Radio still inherits globals
         assertEquals(1.0f, radioEff.weightModifier, 0.01f)
         assertTrue(radioEff.artistBlacklistEnabled)
+        assertTrue(radioEff.deduplicateByTitleAndArtist)
+        assertEquals(200, radioEff.topTracksCount)
         assertEquals(5f, radioEff.weighting.tooMuchOncePenalty, 0.01f)
     }
 

@@ -51,12 +51,30 @@ data class ArtistFatigueEntry(
 )
 
 @Serializable
+enum class RejectionCategory(val label: String) {
+    BLACKLISTED_ARTIST("Blacklisted Artist"),
+    EXCLUDED_WORD("Excluded Word"),
+    WEIGHT_ROLLED_OUT("Weight Roll"),
+    MASTER_CAP_TRUNCATED("Over Master Cap"),
+    DEDUPLICATED("Duplicate")
+}
+
+@Serializable
+data class RejectedTrackEntry(
+    val track: TrackMetadata,
+    val reason: String,
+    val category: RejectionCategory,
+    val evaluation: WeightEvaluation
+)
+
+@Serializable
 data class PlaylistSnapshot(
     val role: ManagedPlaylistRole,
     val playlistId: String? = null,
     val name: String,
     val lastUpdatedEpochMs: Long = 0L,
     val tracks: List<PlaylistTrackEntry> = emptyList(),
+    val rejectedTracks: List<RejectedTrackEntry> = emptyList(),
     val artistFatigue: List<ArtistFatigueEntry> = emptyList(),
     val averageWeight: Float = 0f,
     val blacklistedCount: Int = 0,

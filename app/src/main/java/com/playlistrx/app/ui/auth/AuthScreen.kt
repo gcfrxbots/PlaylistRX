@@ -53,6 +53,7 @@ import com.playlistrx.app.BuildConfig
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
+import com.playlistrx.app.ui.components.RxPaperCanvas
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
@@ -113,10 +114,10 @@ fun AuthScreen(
     val looksValidClientId = CLIENT_ID_HEX_REGEX.matches(trimmedClientId)
     val hasPendingUpdate = updateState.updateAvailable && !updateState.isDowngrade
 
+    RxPaperCanvas {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RxCanvas)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -668,6 +669,7 @@ fun AuthScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
+    }
     }
 
     if (showUpdatesSheet) {
