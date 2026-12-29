@@ -50,11 +50,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.playlistrx.app.BuildConfig
+import com.playlistrx.app.ui.components.PaperContentEndPadding
+import com.playlistrx.app.ui.components.PaperContentStartPadding
+import com.playlistrx.app.ui.components.PaperFormBox
+import com.playlistrx.app.ui.components.PaperLetterhead
+import com.playlistrx.app.ui.components.PaperSignatureFooter
+import com.playlistrx.app.ui.components.PaperStamp
+import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
-import com.playlistrx.app.ui.components.RxPaperCanvas
 import com.playlistrx.app.ui.components.RxPrimaryButton
+import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.UpdatesPanel
@@ -114,82 +121,78 @@ fun AuthScreen(
     val looksValidClientId = CLIENT_ID_HEX_REGEX.matches(trimmedClientId)
     val hasPendingUpdate = updateState.updateAvailable && !updateState.isDowngrade
 
-    RxPaperCanvas {
+    val scrollState = rememberScrollState()
+
+    RxScrollingPaperSheet(scrollState = scrollState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .verticalScroll(scrollState)
+            .padding(
+                start = PaperContentStartPadding,
+                end = PaperContentEndPadding,
+                top = 12.dp,
+                bottom = 18.dp
+            ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top utility bar with pre-auth Updates button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "v${BuildConfig.VERSION_NAME}",
-                fontFamily = RxMonoFont,
-                fontSize = 11.sp,
-                color = RxTextMuted
-            )
-            Surface(
-                modifier = Modifier.clickable { showUpdatesSheet = true },
-                shape = RoundedCornerShape(8.dp),
-                color = if (hasPendingUpdate) RxRedWash else RxSurface,
-                border = BorderStroke(1.dp, if (hasPendingUpdate) RxRed else RxBorder)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // Printed prescription-pad letterhead with pre-auth Updates button
+        PaperLetterhead(
+            title = "PlaylistRX",
+            subtitle = "v${BuildConfig.VERSION_NAME} · Setup Sheet",
+            stampCode = "SETUP",
+            showMonogram = false,
+            trailing = {
+                Surface(
+                    modifier = Modifier.clickable { showUpdatesSheet = true },
+                    shape = RoundedCornerShape(4.dp),
+                    color = if (hasPendingUpdate) RxRedWash.copy(alpha = 0.85f) else RxSurface.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, if (hasPendingUpdate) RxRed else RxBorder)
                 ) {
-                    RxIcons.MixerSliders(
-                        color = if (hasPendingUpdate) RxRedBright else RxInk,
-                        size = 16.dp
-                    )
-                    Text(
-                        text = if (hasPendingUpdate) "Update Ready" else "Updates",
-                        fontFamily = RxMonoFont,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (hasPendingUpdate) RxRedBright else RxInk
-                    )
-                    if (hasPendingUpdate) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(RxRed)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        RxIcons.MixerSliders(
+                            color = if (hasPendingUpdate) RxRedBright else RxInk,
+                            size = 15.dp
                         )
+                        Text(
+                            text = if (hasPendingUpdate) "Update Ready" else "Updates",
+                            fontFamily = RxMonoFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (hasPendingUpdate) RxRedBright else RxInk
+                        )
+                        if (hasPendingUpdate) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(RxRed)
+                            )
+                        }
                     }
                 }
             }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Programmatic PRx Monogram Emblem
-        Box(
-            modifier = Modifier
-                .size(112.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(RxSurface)
-                .border(1.dp, RxBorder, RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            RxIcons.RxMonogram(size = 82.dp)
-        }
+        )
 
         Spacer(Modifier.height(14.dp))
 
-        Text(
-            text = "PlaylistRX",
-            style = MaterialTheme.typography.headlineLarge
-        )
+        // Programmatic PRx Monogram Emblem framed like a printed seal
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(RxSurface.copy(alpha = 0.76f))
+                .border(1.dp, RxBorder, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            RxIcons.RxMonogram(size = 76.dp)
+        }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(12.dp))
 
         Text(
             text = "A smarter shuffle for Spotify.\nLower the chance of overplayed songs and keep your rotation fresh.",
@@ -198,14 +201,24 @@ fun AuthScreen(
             color = RxTextSecondary
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RxBadgeTag("READ-ONLY SOURCES", fg = RxTextSecondary, bg = RxSurfaceElevated)
-            RxBadgeTag("BYOC · PKCE", fg = RxRedBright, bg = RxRedWash)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PaperStamp(
+                text = "READ-ONLY SOURCES",
+                color = RxTextSecondary,
+                bgColor = RxSurfaceElevated.copy(alpha = 0.7f),
+                rotationDeg = -2f
+            )
+            PaperStamp(
+                text = "BYOC · PKCE",
+                color = RxRedBright,
+                bgColor = RxRedWash.copy(alpha = 0.65f),
+                rotationDeg = 2f
+            )
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         // Compact Update Available banner
         val remoteApp = updateState.manifest?.app
@@ -668,7 +681,10 @@ fun AuthScreen(
                 color = RxTextMuted
             )
         }
-        Spacer(Modifier.height(16.dp))
+        PaperSignatureFooter(
+            label = "BYOC · OAUTH 2.0 PKCE",
+            formCode = "FORM PRX-AUTH"
+        )
     }
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -54,12 +55,18 @@ import com.playlistrx.app.domain.ScheduleFrequency
 import com.playlistrx.app.domain.TopTracksTimeRange
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightingConfig
+import com.playlistrx.app.ui.components.PaperContentEndPadding
+import com.playlistrx.app.ui.components.PaperContentStartPadding
+import com.playlistrx.app.ui.components.PaperSectionRule
+import com.playlistrx.app.ui.components.PaperSignatureFooter
+import com.playlistrx.app.ui.components.PaperStamp
+import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
-import com.playlistrx.app.ui.components.RxPaperCanvas
 import com.playlistrx.app.ui.components.RxPrimaryButton
+import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxSliderRow
@@ -170,59 +177,86 @@ fun SettingsScreen(
         return "Drops a fresh song from ${WeightCalculator.trimNum(w.baseWeight)} → ${WeightCalculator.trimNum(after)} ($pct% chance)"
     }
 
-    RxPaperCanvas {
+    val globalListState = rememberLazyListState()
+    val historyListState = rememberLazyListState()
+    val appListState = rememberLazyListState()
+    val activeListState = when (selectedSubTab) {
+        0 -> globalListState
+        1 -> historyListState
+        else -> appListState
+    }
+
+    RxScrollingPaperSheet(listState = activeListState) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            // Margin-safe pinned header + paper-slip sub-tab strip
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(RxCanvas.copy(alpha = 0.90f))
+                    .padding(
+                        start = PaperContentStartPadding,
+                        end = PaperContentEndPadding,
+                        top = 10.dp,
+                        bottom = 4.dp
+                    )
+            ) {
                 Text("Settings", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Global defaults for every playlist, plus run history, updates, and account.",
                     style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
                 )
-            }
 
-            // 3 sub-tab paper strip inside Settings
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RxSurfaceElevated)
-                    .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
-                    .padding(3.dp)
-            ) {
-                listOf("Global Settings", "History & Logs", "App & Account").forEachIndexed { idx, label ->
-                    val active = selectedSubTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (active) RxRed else RxSurfaceElevated)
-                            .clickable { onSelectSubTab(idx) }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontFamily = RxMonoFont,
-                            fontSize = 10.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) RxOnRed else RxTextSecondary,
-                            maxLines = 1
-                        )
+                Spacer(Modifier.height(10.dp))
+
+                // 3 sub-tab paper strip inside Settings
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(RxSurfaceElevated.copy(alpha = 0.78f))
+                        .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                        .padding(3.dp)
+                ) {
+                    listOf("Global Settings", "History & Logs", "App & Account").forEachIndexed { idx, label ->
+                        val active = selectedSubTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (active) RxRed else RxSurfaceElevated.copy(alpha = 0f))
+                                .clickable { onSelectSubTab(idx) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = RxMonoFont,
+                                fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) RxOnRed else RxTextSecondary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
+                PaperTearDivider(compact = true)
+            }
 
             when (selectedSubTab) {
                 0 -> {
                     // GLOBAL SETTINGS (Sources, Frequency, Weighting, Filtering, Appearance)
                     LazyColumn(
+                        state = globalListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(
+                            start = PaperContentStartPadding,
+                            end = PaperContentEndPadding,
+                            top = 8.dp,
+                            bottom = 18.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         // Sources & Dedup
@@ -679,14 +713,27 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        item {
+                            PaperSignatureFooter(
+                                label = "GLOBAL DEFAULTS",
+                                formCode = "FORM PRX-03A"
+                            )
+                        }
                     }
                 }
                 1 -> {
                     // HISTORY & LOGS
                     LazyColumn(
+                        state = historyListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(
+                            start = PaperContentStartPadding,
+                            end = PaperContentEndPadding,
+                            top = 8.dp,
+                            bottom = 18.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
                             RxCard(accentBorder = true) {
@@ -756,11 +803,14 @@ fun SettingsScreen(
                         }
 
                         item {
-                            RxSectionHeader("Run History", "${cache.runHistory.size} recorded runs")
+                            PaperSectionRule(
+                                title = "Run History",
+                                subtitle = "${cache.runHistory.size} recorded runs"
+                            )
                         }
                         if (cache.runHistory.isEmpty()) {
                             item {
-                                RxCard {
+                                Column(modifier = Modifier.padding(vertical = 8.dp)) {
                                     Text("No runs yet", style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         "Tap Run Now above to build your playlists for the first time.",
@@ -769,17 +819,33 @@ fun SettingsScreen(
                                 }
                             }
                         } else {
-                            items(cache.runHistory, key = { it.id }) { record ->
-                                RunHistoryCard(record)
+                            items(cache.runHistory.size, key = { idx -> cache.runHistory[idx].id }) { idx ->
+                                val record = cache.runHistory[idx]
+                                RunHistoryLedgerRow(
+                                    record = record,
+                                    showDivider = idx < cache.runHistory.lastIndex
+                                )
                             }
+                        }
+                        item {
+                            PaperSignatureFooter(
+                                label = "RUN LEDGER",
+                                formCode = "FORM PRX-03B"
+                            )
                         }
                     }
                 }
                 else -> {
                     // APP & ACCOUNT (Updates + Spotify Account + Backup)
                     LazyColumn(
+                        state = appListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(
+                            start = PaperContentStartPadding,
+                            end = PaperContentEndPadding,
+                            top = 8.dp,
+                            bottom = 18.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item {
@@ -841,6 +907,12 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+                        item {
+                            PaperSignatureFooter(
+                                label = "ACCOUNT & UPDATES",
+                                formCode = "FORM PRX-03C"
+                            )
                         }
                     }
                 }
@@ -950,14 +1022,9 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun RunHistoryCard(record: RunRecord) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
-        color = RxSurface,
-        border = BorderStroke(1.dp, RxBorder)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+private fun RunHistoryLedgerRow(record: RunRecord, showDivider: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -967,13 +1034,14 @@ private fun RunHistoryCard(record: RunRecord) {
                     text = formatTimestamp(record.completedAtEpochMs),
                     style = MaterialTheme.typography.titleSmall
                 )
-                RxBadgeTag(
+                PaperStamp(
                     text = if (record.success) "OK · ${record.trigger.uppercase()}" else "FAILED",
-                    fg = if (record.success) WeightHealthy else WeightZero,
-                    bg = if (record.success) WeightHealthyWash else WeightZeroWash
+                    color = if (record.success) WeightHealthy else WeightZero,
+                    bgColor = (if (record.success) WeightHealthyWash else WeightZeroWash).copy(alpha = 0.72f),
+                    rotationDeg = if (record.success) -1.5f else -3f
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             if (record.success) {
                 val secs = ((record.completedAtEpochMs - record.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
                 Text(
@@ -989,12 +1057,15 @@ private fun RunHistoryCard(record: RunRecord) {
                 )
             }
             if (record.warnings.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = "${record.warnings.size} warning(s): ${record.warnings.first()}",
                     style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
                 )
             }
+        }
+        if (showDivider) {
+            PaperTearDivider(compact = true)
         }
     }
 }

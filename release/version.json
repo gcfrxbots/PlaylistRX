@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 3,
-  "versionName": "1.2.0",
+  "versionCode": 4,
+  "versionName": "1.3.0",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Sample 2 gradient PRx logo, prescription-paper design, 3 tabs (Home, Playlists, Settings), rejected-song search, and full per-playlist overrides.",
-  "sha256": "2f9566d479abf2e480e5e0e5d026aceaeb42033802213c8949ea9ce648b4b2fe",
-  "publishedAt": "2026-12-29T20:25:23Z"
+  "releaseNotes": "Scroll-locked ruled prescription paper, hand-torn paper bottom tabs, ruler sliders, and list-first Playlists tab with per-playlist descriptions.",
+  "sha256": "4f8947b8c53a42e2ce1f3c7d1529444eb97d0cb7be4f7a14bc751ca4b23e49f3",
+  "publishedAt": "2026-12-29T20:34:28Z"
 }

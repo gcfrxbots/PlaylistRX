@@ -102,7 +102,7 @@ fun UpdatesPanel(
             )
         }
 
-        // Channel selector: just Main and Dev buttons!
+        // Channel selector: just Main and Dev buttons styled like ink stamps!
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -110,32 +110,32 @@ fun UpdatesPanel(
             Button(
                 onClick = { if (!isMain) onSelectBranch("main") },
                 enabled = !busy,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isMain) RxRed else RxBorder),
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.2.dp, if (isMain) RxRed else RxBorder),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isMain) RxRed else RxCanvas,
+                    containerColor = if (isMain) RxRed else RxCanvas.copy(alpha = 0.65f),
                     contentColor = if (isMain) RxOnRed else RxInk,
                     disabledContainerColor = if (isMain) RxRed.copy(alpha = 0.6f) else RxSurfaceElevated,
                     disabledContentColor = if (isMain) RxOnRed else RxTextMuted
                 ),
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
-                Text("Main", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Main", fontFamily = RxMonoFont, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Button(
                 onClick = { if (isMain) onSelectBranch("dev") },
                 enabled = !busy,
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (!isMain) RxBorderStrong else RxBorder),
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.2.dp, if (!isMain) RxBorderStrong else RxBorder),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (!isMain) RxInk else RxCanvas,
+                    containerColor = if (!isMain) RxInk else RxCanvas.copy(alpha = 0.65f),
                     contentColor = if (!isMain) RxOnRed else RxInk,
                     disabledContainerColor = if (!isMain) RxInk.copy(alpha = 0.6f) else RxSurfaceElevated,
                     disabledContentColor = if (!isMain) RxOnRed else RxTextMuted
                 ),
                 modifier = Modifier.weight(1f).height(42.dp)
             ) {
-                Text("Dev", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("Dev", fontFamily = RxMonoFont, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         }
 
@@ -143,10 +143,10 @@ fun UpdatesPanel(
         OutlinedButton(
             onClick = onCheckNow,
             enabled = !busy,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(4.dp),
             border = BorderStroke(1.dp, RxBorder),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = RxCanvas,
+                containerColor = RxCanvas.copy(alpha = 0.65f),
                 contentColor = RxInk
             ),
             modifier = Modifier.fillMaxWidth().height(44.dp)
@@ -231,13 +231,13 @@ fun UpdatesPanel(
             )
         }
 
-        // Release artifact card
+        // Release artifact ledger box
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(RxCanvas)
-                .border(1.dp, if (state.updateAvailable) RxRed else RxBorder, RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .background(RxCanvas.copy(alpha = 0.56f))
+                .border(1.dp, if (state.updateAvailable) RxRed else RxBorder, RoundedCornerShape(4.dp))
                 .padding(12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

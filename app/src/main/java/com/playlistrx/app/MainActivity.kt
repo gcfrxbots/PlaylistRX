@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -196,9 +197,13 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     }
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
-    var selectedPlaylistRole by remember { mutableStateOf(ManagedPlaylistRole.MASTER) }
+    var selectedPlaylistRole by remember { mutableStateOf<ManagedPlaylistRole?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) } // 0=Global, 1=History & Logs, 2=App & Account
     val activityContext = LocalContext.current
+
+    BackHandler(enabled = currentTab == MainTab.PLAYLISTS && selectedPlaylistRole != null) {
+        selectedPlaylistRole = null
+    }
 
     Scaffold(
         modifier = Modifier
@@ -208,9 +213,14 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
         containerColor = RxCanvas,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            NotebookBottomTabs(
+            TornPaperBottomTabs(
                 currentTab = currentTab,
-                onSelect = { currentTab = it }
+                onSelect = { tab ->
+                    if (tab == MainTab.PLAYLISTS) {
+                        selectedPlaylistRole = null
+                    }
+                    currentTab = tab
+                }
             )
         }
     ) { padding ->
@@ -281,12 +291,38 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     }
 }
 
+// Deterministic hand-torn bottom edge profiles (relative heights in 0..1 across width)
+// Each tab gets its own unique organic ripped deckle edge so no two tabs look identical.
+private val HOME_TEAR_PROFILE = arrayOf(
+    0.00f to 0.72f, 0.08f to 0.88f, 0.16f to 0.78f, 0.25f to 0.94f,
+    0.34f to 0.80f, 0.43f to 0.90f, 0.52f to 0.76f, 0.62f to 0.96f,
+    0.72f to 0.81f, 0.81f to 0.92f, 0.91f to 0.77f, 1.00f to 0.86f
+)
+
+private val PLAYLISTS_TEAR_PROFILE = arrayOf(
+    0.00f to 0.84f, 0.07f to 0.71f, 0.15f to 0.92f, 0.24f to 0.79f,
+    0.33f to 0.95f, 0.42f to 0.74f, 0.51f to 0.89f, 0.60f to 0.82f,
+    0.69f to 0.96f, 0.79f to 0.75f, 0.89f to 0.90f, 1.00f to 0.78f
+)
+
+private val SETTINGS_TEAR_PROFILE = arrayOf(
+    0.00f to 0.76f, 0.09f to 0.91f, 0.18f to 0.73f, 0.28f to 0.87f,
+    0.38f to 0.79f, 0.48f to 0.95f, 0.58f to 0.77f, 0.67f to 0.91f,
+    0.76f to 0.83f, 0.85f to 0.96f, 0.93f to 0.75f, 1.00f to 0.85f
+)
+
+private val TornShadowKraft = Color(0xFFC8BCA6)
+private val TornFiberHighlight = Color(0xFFFFFDF8)
+private val InactiveManila = Color(0xFFE6DBC6)
+
 /**
- * Physical notebook divider tabs anchored at the bottom of the parchment pad.
+ * Hand-torn paper divider tabs anchored at the bottom of the prescription sheet.
  * Exactly 3 tabs: Home, Playlists, Settings.
+ * Active tab seamlessly merges upward in parchment (#F6F0E4) with no top border;
+ * inactive tabs sit in aged manila tucked under the crisp top edge.
  */
 @Composable
-private fun NotebookBottomTabs(
+private fun TornPaperBottomTabs(
     currentTab: MainTab,
     onSelect: (MainTab) -> Unit
 ) {
@@ -299,82 +335,129 @@ private fun NotebookBottomTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.Top
         ) {
-            NotebookTabItem(
+            TornPaperTabItem(
                 label = MainTab.HOME.label,
                 selected = currentTab == MainTab.HOME,
+                tearProfile = HOME_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.HOME) }
-            ) { color -> RxIcons.NotebookHome(color = color, size = 20.dp) }
+            ) { color -> RxIcons.NotebookHome(color = color, size = 19.dp) }
 
-            NotebookTabItem(
+            TornPaperTabItem(
                 label = MainTab.PLAYLISTS.label,
                 selected = currentTab == MainTab.PLAYLISTS,
+                tearProfile = PLAYLISTS_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.PLAYLISTS) }
-            ) { color -> RxIcons.PlaylistStack(color = color, size = 20.dp) }
+            ) { color -> RxIcons.PlaylistStack(color = color, size = 19.dp) }
 
-            NotebookTabItem(
+            TornPaperTabItem(
                 label = MainTab.SETTINGS.label,
                 selected = currentTab == MainTab.SETTINGS,
+                tearProfile = SETTINGS_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.SETTINGS) }
-            ) { color -> RxIcons.MixerSliders(color = color, size = 20.dp) }
+            ) { color -> RxIcons.MixerSliders(color = color, size = 19.dp) }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
     }
 }
 
 @Composable
-private fun NotebookTabItem(
+private fun TornPaperTabItem(
     label: String,
     selected: Boolean,
+    tearProfile: Array<Pair<Float, Float>>,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
-    val tabBg = if (selected) RxCanvas else RxSurfaceElevated
+    val tabBg = if (selected) RxCanvas else InactiveManila
     val iconColor = if (selected) RxRedBright else RxTextMuted
     val textColor = if (selected) RxInk else RxTextSecondary
-    val tabHeight = if (selected) 60.dp else 52.dp
+    val tabHeight = if (selected) 64.dp else 54.dp
 
     Box(
         modifier = modifier
             .height(tabHeight)
-            .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
             .clickable { onClick() }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val r = 12.dp.toPx()
             val strokePx = 1.dp.toPx()
+            val tearDrop = 3.dp.toPx()
+            val minTearY = h * 0.72f
+            val tearRange = (h - tearDrop - 2.dp.toPx()) - minTearY
 
+            fun tearY(norm: Float): Float {
+                // Map profile values (0.71..0.96) cleanly into the bottom torn band
+                val t = ((norm - 0.70f) / 0.28f).coerceIn(0f, 1f)
+                return minTearY + t * tearRange
+            }
+
+            // Kraft drop shadow shifted down beneath the ripped edge
+            val shadowPath = Path().apply {
+                moveTo(strokePx, 2.dp.toPx())
+                lineTo(w - strokePx, 2.dp.toPx())
+                for (i in tearProfile.lastIndex downTo 0) {
+                    val (xf, yf) = tearProfile[i]
+                    lineTo(xf * w, tearY(yf) + tearDrop)
+                }
+                close()
+            }
+            drawPath(shadowPath, color = TornShadowKraft.copy(alpha = if (selected) 0.75f else 0.5f))
+
+            // Main tab sheet with hand-torn bottom edge
             val fillPath = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(w, h - r)
-                quadraticTo(w, h, w - r, h)
-                lineTo(r, h)
-                quadraticTo(0f, h, 0f, h - r)
+                moveTo(strokePx / 2f, 0f)
+                lineTo(w - strokePx / 2f, 0f)
+                for (i in tearProfile.lastIndex downTo 0) {
+                    val (xf, yf) = tearProfile[i]
+                    val px = (xf * w).coerceIn(strokePx / 2f, w - strokePx / 2f)
+                    lineTo(px, tearY(yf))
+                }
                 close()
             }
             drawPath(fillPath, color = tabBg)
 
+            // Delicate white ripped paper-fiber highlight along bottom underside
+            val fiberPath = Path().apply {
+                val (x0, y0) = tearProfile[0]
+                moveTo((x0 * w).coerceIn(strokePx, w - strokePx), tearY(y0) - 1.dp.toPx())
+                for (i in 1..tearProfile.lastIndex) {
+                    val (xf, yf) = tearProfile[i]
+                    lineTo((xf * w).coerceIn(strokePx, w - strokePx), tearY(yf) - 1.dp.toPx())
+                }
+            }
+            drawPath(
+                fiberPath,
+                color = TornFiberHighlight.copy(alpha = if (selected) 0.9f else 0.65f),
+                style = Stroke(width = 1.6.dp.toPx())
+            )
+
+            // Crisp ink outline tracing left edge, jagged tear bottom, and right edge
             val borderPath = Path().apply {
                 moveTo(strokePx / 2f, 0f)
-                lineTo(strokePx / 2f, h - r)
-                quadraticTo(strokePx / 2f, h - strokePx / 2f, r, h - strokePx / 2f)
-                lineTo(w - r, h - strokePx / 2f)
-                quadraticTo(w - strokePx / 2f, h - strokePx / 2f, w - strokePx / 2f, h - r)
+                for (i in tearProfile.indices) {
+                    val (xf, yf) = tearProfile[i]
+                    val px = (xf * w).coerceIn(strokePx / 2f, w - strokePx / 2f)
+                    lineTo(px, tearY(yf))
+                }
                 lineTo(w - strokePx / 2f, 0f)
             }
-            drawPath(borderPath, color = RxBorder, style = Stroke(width = strokePx))
+            drawPath(
+                borderPath,
+                color = if (selected) RxBorder else RxBorder.copy(alpha = 0.72f),
+                style = Stroke(width = strokePx)
+            )
 
             if (!selected) {
+                // Top horizontal rule so inactive tabs tuck underneath the active sheet
                 drawLine(
                     color = RxBorder,
                     start = Offset(0f, strokePx / 2f),
@@ -382,11 +465,12 @@ private fun NotebookTabItem(
                     strokeWidth = strokePx
                 )
             } else {
+                // Subtle red pen underline tick inside the selected torn tab
                 drawRoundRect(
                     color = RxRed,
-                    topLeft = Offset(w * 0.28f, h - 5.dp.toPx()),
-                    size = Size(w * 0.44f, 3.dp.toPx()),
-                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    topLeft = Offset(w * 0.28f, minTearY - 6.dp.toPx()),
+                    size = Size(w * 0.44f, 2.5.dp.toPx()),
+                    cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
                 )
             }
         }
@@ -394,7 +478,7 @@ private fun NotebookTabItem(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 6.dp, bottom = if (selected) 8.dp else 4.dp),
+                .padding(top = 4.dp, bottom = if (selected) 18.dp else 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {

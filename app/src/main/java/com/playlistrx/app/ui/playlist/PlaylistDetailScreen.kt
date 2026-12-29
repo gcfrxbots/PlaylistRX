@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -67,11 +69,19 @@ import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightEvaluation
 import com.playlistrx.app.ui.components.OverrideToggleHeader
+import com.playlistrx.app.ui.components.PaperContentEndPadding
+import com.playlistrx.app.ui.components.PaperContentStartPadding
+import com.playlistrx.app.ui.components.PaperFormBox
+import com.playlistrx.app.ui.components.PaperLetterhead
+import com.playlistrx.app.ui.components.PaperSectionRule
+import com.playlistrx.app.ui.components.PaperSignatureFooter
+import com.playlistrx.app.ui.components.PaperStamp
+import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
-import com.playlistrx.app.ui.components.RxPaperCanvas
+import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxSliderRow
@@ -87,6 +97,7 @@ import com.playlistrx.app.ui.theme.RxIcons
 import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
 import com.playlistrx.app.ui.theme.RxOnRed
+import com.playlistrx.app.ui.theme.RxPaperShadow
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -98,6 +109,9 @@ import com.playlistrx.app.ui.theme.WeightModerate
 import com.playlistrx.app.ui.theme.WeightModerateWash
 import com.playlistrx.app.ui.theme.WeightZero
 import com.playlistrx.app.ui.theme.WeightZeroWash
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import kotlin.math.roundToInt
 
 private enum class TrackSortMode(val label: String) {
@@ -119,11 +133,277 @@ private data class SheetSelection(
     val rejectionCategoryLabel: String? = null
 )
 
+private fun ManagedPlaylistRole.descriptionBlurb(): String = when (this) {
+    ManagedPlaylistRole.MASTER ->
+        "Your main weighted shuffle. Pulls tracks from your source playlists, lowers the odds of overplayed songs, and optionally mixes in Radio discoveries."
+    ManagedPlaylistRole.RADIO ->
+        "A discovery playlist built from top songs by artists in your Master pool, filtered by your weight rules and optionally blended with Discover Weekly."
+    ManagedPlaylistRole.TOO_MUCH ->
+        "Your manual overplayed list (strictly read-only). Add songs here in Spotify to lower their shuffle odds — add a song 2× or 3× for a stronger penalty."
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistsScreen(
+    selectedRole: ManagedPlaylistRole?,
+    onSelectRole: (ManagedPlaylistRole?) -> Unit,
+    settings: AppSettings,
+    cache: AppCacheState,
+    availablePlaylists: List<PlaylistSummaryOption>,
+    loadingPlaylists: Boolean,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onLoadPlaylists: () -> Unit,
+    onRunNow: () -> Unit
+) {
+    if (selectedRole == null) {
+        PlaylistsListView(
+            settings = settings,
+            cache = cache,
+            onOpenPlaylist = { role -> onSelectRole(role) }
+        )
+    } else {
+        PlaylistDetailView(
+            selectedRole = selectedRole,
+            onBack = { onSelectRole(null) },
+            settings = settings,
+            cache = cache,
+            availablePlaylists = availablePlaylists,
+            loadingPlaylists = loadingPlaylists,
+            onUpdateSettings = onUpdateSettings,
+            onLoadPlaylists = onLoadPlaylists,
+            onRunNow = onRunNow
+        )
+    }
+}
+
+@Composable
+private fun PlaylistsListView(
+    settings: AppSettings,
+    cache: AppCacheState,
+    onOpenPlaylist: (ManagedPlaylistRole) -> Unit
+) {
+    val listState = rememberLazyListState()
+    val roles = remember {
+        listOf(
+            ManagedPlaylistRole.MASTER,
+            ManagedPlaylistRole.RADIO,
+            ManagedPlaylistRole.TOO_MUCH
+        )
+    }
+
+    RxScrollingPaperSheet(listState = listState) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = PaperContentStartPadding,
+                end = PaperContentEndPadding,
+                top = 12.dp,
+                bottom = 18.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                PaperLetterhead(
+                    title = "Playlists",
+                    subtitle = "Tap a playlist to view songs & settings",
+                    stampCode = "${roles.size} LISTS",
+                    showMonogram = false
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+
+            items(roles.size, key = { idx -> roles[idx].name }) { idx ->
+                val role = roles[idx]
+                PlaylistDirectoryEntry(
+                    indexLabel = (idx + 1).toString().padStart(2, '0'),
+                    role = role,
+                    settings = settings,
+                    snapshot = cache.snapshotFor(role),
+                    showDivider = idx < roles.lastIndex,
+                    onClick = { onOpenPlaylist(role) }
+                )
+            }
+
+            item {
+                PaperSignatureFooter(
+                    label = "MANAGED [RX] PLAYLISTS",
+                    formCode = "FORM PRX-02"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistDirectoryEntry(
+    indexLabel: String,
+    role: ManagedPlaylistRole,
+    settings: AppSettings,
+    snapshot: PlaylistSnapshot?,
+    showDivider: Boolean,
+    onClick: () -> Unit
+) {
+    val playlistName = settings.global.playlistNameFor(role)
+    val effective = settings.resolveFor(role)
+    val overridesCount = when (role) {
+        ManagedPlaylistRole.MASTER -> settings.master.overrides.activeOverrideCount +
+            if (settings.master.playlistsToIncludeOverride != null) 1 else 0
+        ManagedPlaylistRole.RADIO -> settings.radio.overrides.activeOverrideCount
+        ManagedPlaylistRole.TOO_MUCH -> settings.tooMuch.overrides.activeOverrideCount
+    }
+
+    val summaryLine = when (role) {
+        ManagedPlaylistRole.MASTER -> buildString {
+            append("${settings.master.masterSongsLimit} cap")
+            if (settings.master.includeRadioInMaster) append(" · + Radio")
+            append(" · ${WeightCalculator.trimNum(effective.weightModifier)}× strict")
+        }
+        ManagedPlaylistRole.RADIO -> buildString {
+            append("${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}")
+            if (settings.radio.includeDiscoverWeeklyInRadio) append(" · + DW")
+        }
+        ManagedPlaylistRole.TOO_MUCH -> {
+            val blCount = snapshot?.artistFatigue?.count { it.isBlacklisted } ?: 0
+            "Read-only input · $blCount hidden artists"
+        }
+    }
+
+    val trackCount = snapshot?.tracks?.size ?: 0
+    val rejectedCount = snapshot?.rejectedTracks?.size ?: 0
+    val avgWeight = snapshot?.averageWeight ?: 0f
+    val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(
+                text = indexLabel,
+                fontFamily = RxMonoFont,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = RxTextMuted.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .width(22.dp)
+                    .padding(top = 4.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp, bottom = 2.dp)
+                    .drawBehind {
+                        drawRect(
+                            color = RxPaperShadow.copy(alpha = 0.8f),
+                            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                            size = Size(size.width, size.height)
+                        )
+                    }
+            ) {
+                Image(
+                    painter = painterResource(role.coverDrawableRes()),
+                    contentDescription = "$playlistName cover art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .border(1.dp, RxBorder, RoundedCornerShape(3.dp))
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = playlistName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    when {
+                        role == ManagedPlaylistRole.TOO_MUCH -> PaperStamp(
+                            text = "READ-ONLY",
+                            color = WeightModerate,
+                            bgColor = WeightModerateWash.copy(alpha = 0.72f),
+                            rotationDeg = -2f
+                        )
+                        overridesCount > 0 -> PaperStamp(
+                            text = "$overridesCount OVR",
+                            color = RxRedBright,
+                            bgColor = RxRedWash.copy(alpha = 0.7f),
+                            rotationDeg = -2.5f
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = role.descriptionBlurb(),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = RxTextSecondary,
+                        lineHeight = 16.sp
+                    )
+                )
+
+                Spacer(Modifier.height(7.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RxBadgeTag(text = "$trackCount SONGS", fg = RxInk, bg = RxSurfaceElevated)
+                    if (trackCount > 0) {
+                        RxBadgeTag(text = "AVG ${WeightCalculator.trimNum(avgWeight)}", fg = wFg, bg = wBg)
+                    }
+                    if (rejectedCount > 0) {
+                        RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    text = summaryLine,
+                    fontFamily = RxMonoFont,
+                    fontSize = 10.sp,
+                    color = RxTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.width(4.dp))
+            RxIcons.ChevronRight(
+                color = RxTextMuted,
+                size = 18.dp,
+                modifier = Modifier.padding(top = 24.dp)
+            )
+        }
+
+        if (showDivider) {
+            PaperTearDivider(compact = true)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun PlaylistDetailView(
     selectedRole: ManagedPlaylistRole,
-    onSelectRole: (ManagedPlaylistRole) -> Unit,
+    onBack: () -> Unit,
     settings: AppSettings,
     cache: AppCacheState,
     availablePlaylists: List<PlaylistSummaryOption>,
@@ -133,10 +413,10 @@ fun PlaylistsScreen(
     onRunNow: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Songs, 1 = Settings
-    var searchQuery by remember { mutableStateOf("") }
-    var sortMode by remember { mutableStateOf(TrackSortMode.PLAYLIST_ORDER) }
-    var filterMode by remember { mutableStateOf(SongFilterMode.INCLUDED) }
+    var selectedTab by remember(selectedRole) { mutableIntStateOf(0) } // 0 = Songs, 1 = Settings
+    var searchQuery by remember(selectedRole) { mutableStateOf("") }
+    var sortMode by remember(selectedRole) { mutableStateOf(TrackSortMode.PLAYLIST_ORDER) }
+    var filterMode by remember(selectedRole) { mutableStateOf(SongFilterMode.INCLUDED) }
     var sheetItem by remember { mutableStateOf<SheetSelection?>(null) }
     var showSourcePicker by remember { mutableStateOf(false) }
 
@@ -187,174 +467,179 @@ fun PlaylistsScreen(
         filterMode == SongFilterMode.ALL ||
         (filterMode == SongFilterMode.INCLUDED && searchQuery.isNotBlank() && filteredRejected.isNotEmpty())
 
-    RxPaperCanvas {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top title + Open in Spotify button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Playlists",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-                snapshot?.playlistId?.let { pid ->
-                    RxBadgeTag(
-                        text = "OPEN IN SPOTIFY",
-                        fg = RxInk,
-                        bg = RxSurface,
-                        modifier = Modifier.clickable {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/playlist/$pid"))
-                                )
-                            }
-                        }
-                    )
-                }
-            }
+    val songsListState = remember(selectedRole) { LazyListState() }
+    val settingsListState = remember(selectedRole) { LazyListState() }
+    val activeListState = if (selectedTab == 0) songsListState else settingsListState
 
-            // Horizontal 3-playlist switcher strip
-            Row(
+    RxScrollingPaperSheet(listState = activeListState) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top pinned back bar + playlist identity header (margin-safe)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .background(RxCanvas.copy(alpha = 0.92f))
+                    .padding(
+                        start = PaperContentStartPadding,
+                        end = PaperContentEndPadding,
+                        top = 10.dp,
+                        bottom = 6.dp
+                    )
             ) {
-                listOf(
-                    ManagedPlaylistRole.MASTER,
-                    ManagedPlaylistRole.RADIO,
-                    ManagedPlaylistRole.TOO_MUCH
-                ).forEach { role ->
-                    val active = role == selectedRole
-                    val snap = cache.snapshotFor(role)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable {
-                                onSelectRole(role)
-                                if (role == ManagedPlaylistRole.TOO_MUCH && filterMode == SongFilterMode.REJECTED) {
-                                    filterMode = SongFilterMode.INCLUDED
-                                }
-                            },
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (active) RxSurface else RxSurfaceElevated,
-                        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) RxRed else RxBorder)
+                        modifier = Modifier.clickable { onBack() },
+                        shape = RoundedCornerShape(4.dp),
+                        color = RxSurface.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, RxBorder)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Image(
-                                painter = painterResource(role.coverDrawableRes()),
-                                contentDescription = role.shortTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
-                            )
-                            Spacer(Modifier.height(4.dp))
+                            RxIcons.BackArrow(color = RxInk, size = 14.dp)
                             Text(
-                                text = role.shortTitle,
+                                text = "Playlists",
                                 fontFamily = RxMonoFont,
                                 fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) RxInk else RxTextSecondary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${snap?.tracks?.size ?: 0} songs",
-                                fontFamily = RxMonoFont,
-                                fontSize = 9.sp,
-                                color = if (active) RxRedBright else RxTextMuted,
-                                maxLines = 1
+                                fontWeight = FontWeight.Bold,
+                                color = RxInk
                             )
                         }
                     }
-                }
-            }
 
-            Spacer(Modifier.height(10.dp))
-
-            // Selected playlist summary bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = playlistName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = buildString {
-                            append("Avg wt ${WeightCalculator.trimNum(snapshot?.averageWeight ?: 0f)}")
-                            if ((snapshot?.lastUpdatedEpochMs ?: 0L) > 0L) {
-                                append(" · Updated ${formatRelativeTime(snapshot!!.lastUpdatedEpochMs)}")
+                    snapshot?.playlistId?.let { pid ->
+                        RxBadgeTag(
+                            text = "OPEN IN SPOTIFY",
+                            fg = RxInk,
+                            bg = RxSurface,
+                            modifier = Modifier.clickable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/playlist/$pid"))
+                                    )
+                                }
                             }
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (selectedRole == ManagedPlaylistRole.TOO_MUCH) {
-                    RxBadgeTag("READ-ONLY INPUT", fg = WeightModerate, bg = WeightModerateWash)
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            // Segmented Songs / Settings Tabs
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RxSurfaceElevated)
-                    .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
-                    .padding(3.dp)
-            ) {
-                val settingsLabel = if (overrideCount > 0) "Settings ($overrideCount ovr)" else "Settings"
-                listOf("Songs (${tracks.size})", settingsLabel).forEachIndexed { idx, label ->
-                    val active = selectedTab == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (active) RxRed else RxSurfaceElevated)
-                            .clickable { selectedTab = idx }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                color = if (active) RxOnRed else RxTextSecondary
-                            )
                         )
                     }
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+
+                // Selected playlist identity header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 2.dp, bottom = 2.dp)
+                            .drawBehind {
+                                drawRect(
+                                    color = RxPaperShadow.copy(alpha = 0.8f),
+                                    topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
+                                    size = Size(size.width, size.height)
+                                )
+                            }
+                    ) {
+                        Image(
+                            painter = painterResource(selectedRole.coverDrawableRes()),
+                            contentDescription = "$playlistName cover art",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .border(1.dp, RxBorder, RoundedCornerShape(3.dp))
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = playlistName,
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = buildString {
+                                append("Avg wt ${WeightCalculator.trimNum(snapshot?.averageWeight ?: 0f)}")
+                                if ((snapshot?.lastUpdatedEpochMs ?: 0L) > 0L) {
+                                    append(" · Updated ${formatRelativeTime(snapshot!!.lastUpdatedEpochMs)}")
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (selectedRole == ManagedPlaylistRole.TOO_MUCH) {
+                        Spacer(Modifier.width(6.dp))
+                        PaperStamp(
+                            text = "READ-ONLY INPUT",
+                            color = WeightModerate,
+                            bgColor = WeightModerateWash.copy(alpha = 0.72f),
+                            rotationDeg = -2f
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Segmented Songs / Settings Tabs
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(RxSurfaceElevated.copy(alpha = 0.78f))
+                        .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                        .padding(3.dp)
+                ) {
+                    val settingsLabel = if (overrideCount > 0) "Settings ($overrideCount ovr)" else "Settings"
+                    listOf("Songs (${tracks.size})", settingsLabel).forEachIndexed { idx, label ->
+                        val active = selectedTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (active) RxRed else RxSurfaceElevated.copy(alpha = 0f))
+                                .clickable { selectedTab = idx }
+                                .padding(vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 12.sp,
+                                    color = if (active) RxOnRed else RxTextSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                PaperTearDivider(compact = true)
+            }
 
             if (selectedTab == 0) {
                 LazyColumn(
+                    state = songsListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        start = PaperContentStartPadding,
+                        end = PaperContentEndPadding,
+                        top = 6.dp,
+                        bottom = 18.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (selectedRole == ManagedPlaylistRole.TOO_MUCH && !snapshot?.artistFatigue.isNullOrEmpty()) {
-                        item { OverplayedArtistsCard(snapshot!!.artistFatigue) }
+                        item {
+                            OverplayedArtistsCard(snapshot!!.artistFatigue)
+                            Spacer(Modifier.height(8.dp))
+                        }
                     }
 
                     // Search bar + filter + sort chips
@@ -383,15 +668,15 @@ fun PlaylistsScreen(
                             },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(6.dp),
+                            shape = RoundedCornerShape(4.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = RxBorderStrong,
                                 unfocusedBorderColor = RxBorder,
                                 focusedTextColor = RxInk,
                                 unfocusedTextColor = RxInk,
                                 cursorColor = RxRed,
-                                focusedContainerColor = RxSurface,
-                                unfocusedContainerColor = RxSurface
+                                focusedContainerColor = RxSurface.copy(alpha = 0.72f),
+                                unfocusedContainerColor = RxSurface.copy(alpha = 0.56f)
                             )
                         )
                         Spacer(Modifier.height(8.dp))
@@ -409,11 +694,11 @@ fun PlaylistsScreen(
                                     val active = filterMode == mode
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(if (active) RxRedWash else RxSurface)
-                                            .border(1.dp, if (active) RxRed else RxBorder, RoundedCornerShape(5.dp))
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(if (active) RxRedWash.copy(alpha = 0.85f) else RxSurface.copy(alpha = 0.55f))
+                                            .border(1.dp, if (active) RxRed else RxBorder, RoundedCornerShape(3.dp))
                                             .clickable { filterMode = mode }
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "${mode.label} ($count)",
@@ -432,11 +717,11 @@ fun PlaylistsScreen(
                                 val selected = sortMode == mode
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(if (selected) RxInk else RxSurface)
-                                        .border(1.dp, if (selected) RxInk else RxBorder, RoundedCornerShape(5.dp))
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(if (selected) RxInk else RxSurface.copy(alpha = 0.55f))
+                                        .border(1.dp, if (selected) RxInk else RxBorder, RoundedCornerShape(3.dp))
                                         .clickable { sortMode = mode }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = mode.label,
@@ -448,13 +733,56 @@ fun PlaylistsScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        // Ledger column headers sitting directly on the ruled sheet
+                        if (showIncludedSection && filteredIncluded.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "#",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RxTextMuted,
+                                    modifier = Modifier.width(24.dp)
+                                )
+                                Text(
+                                    text = "SONG / ARTIST",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = RxTextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = "WT",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = RxTextMuted
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(RxBorder.copy(alpha = 0.55f))
+                            )
+                        }
                     }
 
-                    // Included songs section
+                    // Included songs sit DIRECTLY on the ruled paper
                     if (showIncludedSection) {
                         if (filteredIncluded.isEmpty() && (!showRejectedSection || filteredRejected.isEmpty())) {
                             item {
-                                RxCard {
+                                Spacer(Modifier.height(6.dp))
+                                PaperFormBox {
                                     Text(
                                         text = if (tracks.isEmpty()) "No songs synced yet" else "No matches for \"$searchQuery\"",
                                         style = MaterialTheme.typography.titleMedium
@@ -480,9 +808,11 @@ fun PlaylistsScreen(
                                 key = { idx -> "inc_${idx}_${filteredIncluded[idx].track.id}" }
                             ) { idx ->
                                 val entry = filteredIncluded[idx]
-                                TrackWeightRow(
+                                TrackRuledRow(
+                                    lineNumber = (idx + 1).toString().padStart(2, '0'),
                                     entry = entry,
                                     showOccurrences = selectedRole == ManagedPlaylistRole.TOO_MUCH || entry.occurrences > 1,
+                                    showDivider = idx < filteredIncluded.lastIndex,
                                     onClick = {
                                         sheetItem = SheetSelection(
                                             track = entry.track,
@@ -494,11 +824,11 @@ fun PlaylistsScreen(
                         }
                     }
 
-                    // Rejected songs section (shown on Rejected, All, or Smart Search matches)
+                    // Rejected songs section sits DIRECTLY on the ruled paper with red X and tilted stamp
                     if (showRejectedSection && selectedRole != ManagedPlaylistRole.TOO_MUCH) {
                         item {
-                            Spacer(Modifier.height(4.dp))
-                            RxSectionHeader(
+                            Spacer(Modifier.height(10.dp))
+                            PaperSectionRule(
                                 title = "Rejected on Last Run (${filteredRejected.size})",
                                 subtitle = if (rejected.isEmpty()) {
                                     "Run PlaylistRX once to record rejected songs and reasons"
@@ -509,12 +839,11 @@ fun PlaylistsScreen(
                         }
                         if (filteredRejected.isEmpty()) {
                             item {
-                                RxCard {
-                                    Text(
-                                        text = if (rejected.isEmpty()) "No rejected songs recorded yet" else "No rejected matches for \"$searchQuery\"",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
+                                Text(
+                                    text = if (rejected.isEmpty()) "No rejected songs recorded yet" else "No rejected matches for \"$searchQuery\"",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.padding(vertical = 8.dp)
+                                )
                             }
                         } else {
                             items(
@@ -522,8 +851,9 @@ fun PlaylistsScreen(
                                 key = { idx -> "rej_${idx}_${filteredRejected[idx].track.id}_${filteredRejected[idx].category.name}" }
                             ) { idx ->
                                 val entry = filteredRejected[idx]
-                                RejectedTrackRow(
+                                RejectedRuledRow(
                                     entry = entry,
+                                    showDivider = idx < filteredRejected.lastIndex,
                                     onClick = {
                                         sheetItem = SheetSelection(
                                             track = entry.track,
@@ -536,12 +866,25 @@ fun PlaylistsScreen(
                             }
                         }
                     }
+
+                    item {
+                        PaperSignatureFooter(
+                            label = "END OF LIST",
+                            formCode = "FORM PRX-02"
+                        )
+                    }
                 }
             } else {
                 // Playlist-specific settings + ALL global setting overrides
                 LazyColumn(
+                    state = settingsListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(
+                        start = PaperContentStartPadding,
+                        end = PaperContentEndPadding,
+                        top = 8.dp,
+                        bottom = 18.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     when (selectedRole) {
@@ -1007,6 +1350,10 @@ fun PlaylistsScreen(
                                 )
                             }
                         }
+                        PaperSignatureFooter(
+                            label = "PLAYLIST OVERRIDES",
+                            formCode = "FORM PRX-02B"
+                        )
                     }
                 }
             }
@@ -1038,43 +1385,63 @@ fun PlaylistsScreen(
 }
 
 @Composable
-private fun TrackWeightRow(
+private fun TrackRuledRow(
+    lineNumber: String,
     entry: PlaylistTrackEntry,
     showOccurrences: Boolean,
+    showDivider: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(6.dp),
-        color = RxSurface,
-        border = BorderStroke(1.dp, RxBorder)
+            .clickable { onClick() }
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                text = lineNumber,
+                fontFamily = RxMonoFont,
+                fontSize = 10.sp,
+                color = RxTextMuted.copy(alpha = 0.72f),
+                modifier = Modifier.width(24.dp)
+            )
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(RxSurfaceElevated)
-                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp)),
-                contentAlignment = Alignment.Center
+                    .padding(end = 2.dp, bottom = 2.dp)
+                    .drawBehind {
+                        drawRect(
+                            color = RxPaperShadow.copy(alpha = 0.75f),
+                            topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
+                            size = Size(size.width, size.height)
+                        )
+                    }
             ) {
-                if (!entry.track.albumArtUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = entry.track.albumArtUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    RxIcons.MusicNote(color = RxTextMuted, size = 20.dp)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(RxSurfaceElevated)
+                        .border(1.dp, RxBorder, RoundedCornerShape(3.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!entry.track.albumArtUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = entry.track.albumArtUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        RxIcons.MusicNote(color = RxTextMuted, size = 18.dp)
+                    }
                 }
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.track.name,
@@ -1082,7 +1449,7 @@ private fun TrackWeightRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Text(
                     text = entry.track.artistName,
                     style = MaterialTheme.typography.bodySmall,
@@ -1100,30 +1467,44 @@ private fun TrackWeightRow(
             }
             WeightBadge(entry.evaluation)
         }
+        if (showDivider) {
+            PaperTearDivider(compact = true)
+        }
     }
 }
 
 @Composable
-private fun RejectedTrackRow(
+private fun RejectedRuledRow(
     entry: RejectedTrackEntry,
+    showDivider: Boolean,
     onClick: () -> Unit
 ) {
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(6.dp),
-        color = WeightZeroWash.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, RxRed.copy(alpha = 0.6f))
+            .clickable { onClick() }
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(WeightZeroWash.copy(alpha = 0.24f))
+                .padding(vertical = 8.dp, horizontal = 2.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "×",
+                    fontFamily = RxMonoFont,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = RxRedBright,
+                    modifier = Modifier.width(22.dp)
+                )
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(RxSurface)
-                        .border(1.dp, RxBorder, RoundedCornerShape(4.dp)),
+                        .border(1.dp, RxRed.copy(alpha = 0.65f), RoundedCornerShape(3.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!entry.track.albumArtUrl.isNullOrBlank()) {
@@ -1134,7 +1515,7 @@ private fun RejectedTrackRow(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        RxIcons.MusicNote(color = RxRedBright, size = 18.dp)
+                        RxIcons.MusicNote(color = RxRedBright, size = 16.dp)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -1152,15 +1533,30 @@ private fun RejectedTrackRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                RxBadgeTag("REJECTED", fg = RxOnRed, bg = RxRed)
+                Spacer(Modifier.width(6.dp))
+                PaperStamp(
+                    text = "REJECTED",
+                    color = RxRedBright,
+                    bgColor = WeightZeroWash.copy(alpha = 0.78f),
+                    rotationDeg = -3f
+                )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = "${entry.category.label}: ${entry.reason}",
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = RxInk,
                     fontWeight = FontWeight.Medium
-                )
+                ),
+                modifier = Modifier.padding(start = 22.dp)
+            )
+        }
+        if (showDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.8.dp)
+                    .background(RxRed.copy(alpha = 0.25f))
             )
         }
     }

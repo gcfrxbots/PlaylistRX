@@ -123,9 +123,9 @@ fun RxPaperCanvas(
                     )
                     y += ruleStep
                 }
-                val marginX = 12.dp.toPx()
+                val marginX = 18.dp.toPx()
                 drawLine(
-                    color = RxPaperMargin.copy(alpha = 0.7f),
+                    color = RxPaperMargin.copy(alpha = 0.78f),
                     start = Offset(marginX, 0f),
                     end = Offset(marginX, size.height),
                     strokeWidth = 1.dp.toPx()
@@ -141,53 +141,13 @@ fun RxCard(
     accentBorder: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cornerDp = 6.dp
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(end = 2.dp, bottom = 2.dp)
-            .drawBehind {
-                val offset = 2.dp.toPx()
-                drawRoundRect(
-                    color = RxPaperShadow,
-                    topLeft = Offset(offset, offset),
-                    size = Size(size.width, size.height),
-                    cornerRadius = CornerRadius(cornerDp.toPx(), cornerDp.toPx())
-                )
-            }
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(cornerDp),
-            color = RxSurface,
-            border = BorderStroke(1.dp, RxBorder)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (accentBorder) {
-                    // Classic printed prescription-pad double header rule (dark ink + red rule)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(RxInk)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(RxSurface)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.5.dp)
-                            .background(RxRed)
-                    )
-                }
-                Column(modifier = Modifier.padding(16.dp), content = content)
-            }
-        }
-    }
+    PaperFormBox(
+        modifier = modifier,
+        accentBorder = accentBorder,
+        fillAlpha = if (accentBorder) 0.56f else 0.48f,
+        showRegistrationTicks = accentBorder,
+        content = content
+    )
 }
 
 @Composable
@@ -229,16 +189,16 @@ fun WeightBadge(
     val label = if (evaluation.isBlacklisted) "BLK" else WeightCalculator.trimNum(evaluation.finalWeight)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .clip(RoundedCornerShape(3.dp))
+            .background(bg.copy(alpha = 0.85f))
+            .border(1.1.dp, fg.copy(alpha = 0.72f), RoundedCornerShape(3.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(6.dp)
+                .size(5.dp)
                 .clip(CircleShape)
                 .background(fg)
         )
@@ -261,18 +221,18 @@ fun RxBadgeTag(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(bg.copy(alpha = 0.84f))
+            .border(1.dp, fg.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+            .padding(horizontal = 6.dp, vertical = 2.5.dp)
     ) {
         Text(
             text = text,
             fontFamily = RxMonoFont,
             fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = fg,
-            letterSpacing = 0.4.sp
+            letterSpacing = 0.45.sp
         )
     }
 }
@@ -403,17 +363,12 @@ fun RxSliderRow(
             Spacer(Modifier.height(2.dp))
             Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
         }
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        PaperRulerSlider(
+            value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
             steps = steps,
-            enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = RxRed,
-                activeTrackColor = RxRed,
-                inactiveTrackColor = RxBorderSubtle
-            )
+            enabled = enabled
         )
     }
 }
