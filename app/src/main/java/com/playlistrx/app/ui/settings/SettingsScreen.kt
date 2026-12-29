@@ -360,6 +360,7 @@ fun SettingsScreen(
                                             .clickable {
                                                 TimePickerDialog(
                                                     context,
+                                                    android.R.style.Theme_Material_Light_Dialog_Alert,
                                                     { _, h, m ->
                                                         onUpdateSettings {
                                                             it.copy(schedule = it.schedule.copy(hourOfDay = h, minuteOfHour = m))

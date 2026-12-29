@@ -24,6 +24,7 @@ class PlaylistProcessorTest {
 
         val trackWrites = mutableListOf<Pair<String, String>>() // (action, playlistId)
         val coverWrites = mutableListOf<String>()
+        val requestedDescriptions = mutableMapOf<ManagedPlaylistRole, String>()
         val playlists = mutableMapOf<String, MutableList<String>>(
             "pl_chill" to mutableListOf("s1", "s2", "s3", "s4", "s5", "s_dup", "s_bl"),
             "pl_dw" to mutableListOf("dw1"),
@@ -66,6 +67,7 @@ class PlaylistProcessorTest {
         ): String {
             val id = playlistNames[name]!!
             guard.register(role, id, name, "u1")
+            requestedDescriptions[role] = description
             return id
         }
 
@@ -161,6 +163,20 @@ class PlaylistProcessorTest {
         // Verify Master truncated to 3 BEFORE mixing Radio (2 tracks: dw1, r1) => total 5
         assertEquals(5, masterTracks.size)
         assertTrue(result.record.success)
+
+        // Verify Spotify playlist descriptions match exact requested text
+        assertEquals(
+            ManagedPlaylistRole.MASTER.playlistDescription,
+            fake.requestedDescriptions[ManagedPlaylistRole.MASTER]
+        )
+        assertEquals(
+            ManagedPlaylistRole.RADIO.playlistDescription,
+            fake.requestedDescriptions[ManagedPlaylistRole.RADIO]
+        )
+        assertEquals(
+            ManagedPlaylistRole.TOO_MUCH.playlistDescription,
+            fake.requestedDescriptions[ManagedPlaylistRole.TOO_MUCH]
+        )
 
         // Verify deduplication still occurred (Alpha appears at most once) and duplicates are NOT listed as rejections
         assertTrue(masterTracks.count { it == "s1" || it == "s_dup" } <= 1)

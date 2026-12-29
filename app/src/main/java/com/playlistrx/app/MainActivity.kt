@@ -12,8 +12,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -67,6 +70,7 @@ import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
+import com.playlistrx.app.ui.theme.RxSurface
 import com.playlistrx.app.ui.theme.RxSurfaceElevated
 import com.playlistrx.app.ui.theme.RxTabStripBg
 import com.playlistrx.app.ui.theme.RxTextMuted
@@ -169,7 +173,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                 .statusBarsPadding()
                 .navigationBarsPadding(),
             containerColor = RxCanvas,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
+            snackbarHost = { RxSnackbarHost(snackbarHostState) }
         ) { padding ->
             Box(
                 modifier = Modifier
@@ -211,7 +215,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
             .background(RxCanvas)
             .statusBarsPadding(),
         containerColor = RxCanvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { RxSnackbarHost(snackbarHostState) },
         bottomBar = {
             TornPaperBottomTabs(
                 currentTab = currentTab,
@@ -291,6 +295,23 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     }
 }
 
+@Composable
+private fun RxSnackbarHost(hostState: SnackbarHostState) {
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            snackbarData = data,
+            containerColor = RxSurface,
+            contentColor = RxInk,
+            actionColor = RxRedBright,
+            dismissActionContentColor = RxTextSecondary,
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
+        )
+    }
+}
+
 // Deterministic hand-torn bottom edge profiles (relative heights in 0..1 across width)
 // Each tab gets its own unique organic ripped deckle edge so no two tabs look identical.
 private val HOME_TEAR_PROFILE = arrayOf(
@@ -345,7 +366,7 @@ private fun TornPaperBottomTabs(
                 tearProfile = HOME_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.HOME) }
-            ) { color -> RxIcons.NotebookHome(color = color, size = 19.dp) }
+            ) { color -> RxIcons.NotebookHome(color = color, size = 18.dp) }
 
             TornPaperTabItem(
                 label = MainTab.PLAYLISTS.label,
@@ -353,7 +374,7 @@ private fun TornPaperBottomTabs(
                 tearProfile = PLAYLISTS_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.PLAYLISTS) }
-            ) { color -> RxIcons.PlaylistStack(color = color, size = 19.dp) }
+            ) { color -> RxIcons.PlaylistStack(color = color, size = 18.dp) }
 
             TornPaperTabItem(
                 label = MainTab.SETTINGS.label,
@@ -361,7 +382,7 @@ private fun TornPaperBottomTabs(
                 tearProfile = SETTINGS_TEAR_PROFILE,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(MainTab.SETTINGS) }
-            ) { color -> RxIcons.MixerSliders(color = color, size = 19.dp) }
+            ) { color -> RxIcons.MixerSliders(color = color, size = 18.dp) }
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -379,7 +400,7 @@ private fun TornPaperTabItem(
     val tabBg = if (selected) RxCanvas else InactiveManila
     val iconColor = if (selected) RxRedBright else RxTextMuted
     val textColor = if (selected) RxInk else RxTextSecondary
-    val tabHeight = if (selected) 64.dp else 54.dp
+    val tabHeight = if (selected) 74.dp else 66.dp
 
     Box(
         modifier = modifier
@@ -390,8 +411,8 @@ private fun TornPaperTabItem(
             val w = size.width
             val h = size.height
             val strokePx = 1.dp.toPx()
-            val tearDrop = 3.dp.toPx()
-            val minTearY = h * 0.72f
+            val tearDrop = 2.5.dp.toPx()
+            val minTearY = h - 13.dp.toPx()
             val tearRange = (h - tearDrop - 2.dp.toPx()) - minTearY
 
             fun tearY(norm: Float): Float {
@@ -468,7 +489,7 @@ private fun TornPaperTabItem(
                 // Subtle red pen underline tick inside the selected torn tab
                 drawRoundRect(
                     color = RxRed,
-                    topLeft = Offset(w * 0.28f, minTearY - 6.dp.toPx()),
+                    topLeft = Offset(w * 0.28f, minTearY - 4.dp.toPx()),
                     size = Size(w * 0.44f, 2.5.dp.toPx()),
                     cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
                 )
@@ -478,7 +499,7 @@ private fun TornPaperTabItem(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 4.dp, bottom = if (selected) 18.dp else 13.dp),
+                .padding(top = 6.dp, bottom = if (selected) 20.dp else 15.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -488,8 +509,10 @@ private fun TornPaperTabItem(
                 text = label,
                 fontFamily = RxMonoFont,
                 fontSize = 11.sp,
+                lineHeight = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = textColor,
+                softWrap = false,
                 maxLines = 1
             )
         }

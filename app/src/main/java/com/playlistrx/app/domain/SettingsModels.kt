@@ -22,11 +22,27 @@ enum class ScheduleFrequency(val label: String) {
 enum class ManagedPlaylistRole(
     val displayTitle: String,
     val shortTitle: String,
-    val coverAssetPath: String
+    val coverAssetPath: String,
+    val playlistDescription: String
 ) {
-    MASTER("[RX] Master", "Master", "covers/master.jpg"),
-    RADIO("[RX] Radio", "Radio", "covers/radio.jpg"),
-    TOO_MUCH("[RX] Songs I Hear Too Much", "Too Much", "covers/too_much.jpg")
+    MASTER(
+        "[RX] Master",
+        "Master",
+        "covers/master.jpg",
+        "A collection of all of the songs from the selected playlists, shuffled, with some songs you're sick of removed"
+    ),
+    RADIO(
+        "[RX] Radio",
+        "Radio",
+        "covers/radio.jpg",
+        "A collection of new and familiar music from new and familiar artists"
+    ),
+    TOO_MUCH(
+        "[RX] Songs I Hear Too Much",
+        "Too Much",
+        "covers/too_much.jpg",
+        "Your playlist of songs you're sick of. PlaylistRX will make you less likely to hear these songs."
+    )
 }
 
 @Serializable

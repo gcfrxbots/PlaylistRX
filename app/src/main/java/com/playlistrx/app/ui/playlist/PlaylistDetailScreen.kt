@@ -133,15 +133,6 @@ private data class SheetSelection(
     val rejectionCategoryLabel: String? = null
 )
 
-private fun ManagedPlaylistRole.descriptionBlurb(): String = when (this) {
-    ManagedPlaylistRole.MASTER ->
-        "Your main weighted shuffle. Pulls tracks from your source playlists, lowers the odds of overplayed songs, and optionally mixes in Radio discoveries."
-    ManagedPlaylistRole.RADIO ->
-        "A discovery playlist built from top songs by artists in your Master pool, filtered by your weight rules and optionally blended with Discover Weekly."
-    ManagedPlaylistRole.TOO_MUCH ->
-        "Your manual overplayed list (strictly read-only). Add songs here in Spotify to lower their shuffle odds — add a song 2× or 3× for a stronger penalty."
-}
-
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlaylistsScreen(
@@ -347,16 +338,6 @@ private fun PlaylistDirectoryEntry(
                         )
                     }
                 }
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = role.descriptionBlurb(),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = RxTextSecondary,
-                        lineHeight = 16.sp
-                    )
-                )
 
                 Spacer(Modifier.height(7.dp))
 
@@ -585,6 +566,16 @@ private fun PlaylistDetailView(
                     }
                 }
 
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = selectedRole.playlistDescription,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = RxTextSecondary,
+                        lineHeight = 16.sp
+                    )
+                )
+
                 Spacer(Modifier.height(10.dp))
 
                 // Segmented Songs / Settings Tabs
@@ -718,8 +709,8 @@ private fun PlaylistDetailView(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(3.dp))
-                                        .background(if (selected) RxInk else RxSurface.copy(alpha = 0.55f))
-                                        .border(1.dp, if (selected) RxInk else RxBorder, RoundedCornerShape(3.dp))
+                                        .background(if (selected) RxRed else RxSurface.copy(alpha = 0.55f))
+                                        .border(1.dp, if (selected) RxRed else RxBorder, RoundedCornerShape(3.dp))
                                         .clickable { sortMode = mode }
                                         .padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {

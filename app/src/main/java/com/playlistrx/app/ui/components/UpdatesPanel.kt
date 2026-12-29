@@ -126,11 +126,11 @@ fun UpdatesPanel(
                 onClick = { if (isMain) onSelectBranch("dev") },
                 enabled = !busy,
                 shape = RoundedCornerShape(4.dp),
-                border = BorderStroke(1.2.dp, if (!isMain) RxBorderStrong else RxBorder),
+                border = BorderStroke(1.2.dp, if (!isMain) RxRed else RxBorder),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (!isMain) RxInk else RxCanvas.copy(alpha = 0.65f),
+                    containerColor = if (!isMain) RxRed else RxCanvas.copy(alpha = 0.65f),
                     contentColor = if (!isMain) RxOnRed else RxInk,
-                    disabledContainerColor = if (!isMain) RxInk.copy(alpha = 0.6f) else RxSurfaceElevated,
+                    disabledContainerColor = if (!isMain) RxRed.copy(alpha = 0.6f) else RxSurfaceElevated,
                     disabledContentColor = if (!isMain) RxOnRed else RxTextMuted
                 ),
                 modifier = Modifier.weight(1f).height(42.dp)

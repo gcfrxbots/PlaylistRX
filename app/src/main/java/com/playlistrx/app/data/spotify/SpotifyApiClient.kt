@@ -114,7 +114,8 @@ class SpotifyApiClient(
                 if (pName == name) {
                     val id = item.str("id") ?: continue
                     val ownerId = item.obj("owner")?.str("id").orEmpty()
-                    return FoundPlaylist(id = id, name = pName, ownerId = ownerId)
+                    val desc = item.str("description").orEmpty()
+                    return FoundPlaylist(id = id, name = pName, ownerId = ownerId, description = desc)
                 }
             }
             nextUrl = obj.str("next")
@@ -131,6 +132,15 @@ class SpotifyApiClient(
         val existing = findPlaylistByName(name)
         if (existing != null) {
             guard.register(role, existing.id, existing.name, existing.ownerId)
+            if (existing.description.trim() != description.trim()) {
+                runCatching {
+                    guard.requireCoverWriteAllowed(existing.id)
+                    val updateBody = buildJsonObject {
+                        put("description", description)
+                    }.toString()
+                    executeJson("PUT", "$baseUrl/playlists/${encode(existing.id)}", updateBody)
+                }
+            }
             return existing.id
         }
 
@@ -528,7 +538,12 @@ class SpotifyApiClient(
         )
     }
 
-    private data class FoundPlaylist(val id: String, val name: String, val ownerId: String)
+    private data class FoundPlaylist(
+        val id: String,
+        val name: String,
+        val ownerId: String,
+        val description: String = ""
+    )
 
     private data class HttpOutcome(
         val code: Int,
