@@ -4,7 +4,7 @@ An Android app rebuild of `PlaylistRX.py` designed to make you less sick of your
 
 ## What It Does
 
-PlaylistRX only ever touches playlists that start with `[RX]`. It never edits any of your other playlists — it only reads them.
+PlaylistRX creates and only ever touches playlists that start with `[RX]`. It never edits any of your other playlists, it only reads them.
 
 - **`[RX] Master`** — A collection of all of the songs from the selected playlists, shuffled, with some songs you're sick of removed.
 - **`[RX] Radio`** — A collection of new and familiar music from new and familiar artists.
@@ -14,7 +14,7 @@ PlaylistRX is designed to be used entirely in the Spotify app. After initial set
 
 ## How the Weights Work
 
-Songs in your personal playlists start with a weight of **10** (songs not in any of your personal playlists — excluding Discover Weekly and Spotify's auto-playlists — start at **9**). A song with a weight of 6 has a 60% chance of making it into Master each time the shuffle runs.
+Songs in your personal playlists start with a weight of **10** (songs not in any of your personal playlists start at **9**). A song with a weight of 6 has a 60% chance of making it into Master each time the shuffle runs.
 
 Points get subtracted for songs in your top listened-to tracks, songs you put in **Songs I Hear Too Much** (add a song 2× or 3× for a bigger hit), and artists that show up too often there. Pretty much every number can be tweaked globally in Settings or overridden per playlist, and it runs automatically in the background on a schedule (default daily at 3:00 AM).
 
@@ -22,7 +22,7 @@ When the app runs, it rolls for every song in each of the combined playlists to 
 
 ## Spotify Setup (BYOC)
 
-Spotify limits personal developer apps to 5 users, so you just plug in your own free Client ID (no Client Secret needed — the app walks you through this too):
+Spotify limits personal developer apps to 5 users, so you just plug in your own free Client ID (no Client Secret needed - the app walks you through this too):
 
 1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) (needs Spotify Premium) and click **Create app**.
 2. Add this exact Redirect URI and click **Add**: `playlistrx://callback`
