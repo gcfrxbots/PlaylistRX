@@ -1,6 +1,7 @@
 package com.playlistrx.app.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -281,6 +283,11 @@ fun HomeScreen(
                     Spacer(Modifier.height(14.dp))
 
                     AnimatedVisibility(visible = processing.isRunning) {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = processing.percent.coerceIn(0.02f, 1f),
+                            label = "home_run_progress"
+                        )
+                        val latestLog = processing.logs.lastOrNull()
                         Column(modifier = Modifier.padding(bottom = 10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -304,9 +311,20 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (!latestLog.isNullOrBlank() && !latestLog.endsWith(processing.detail)) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = latestLog,
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 9.sp,
+                                    color = RxTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Spacer(Modifier.height(8.dp))
                             LinearProgressIndicator(
-                                progress = { processing.percent.coerceIn(0.02f, 1f) },
+                                progress = { animatedProgress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)

@@ -2,6 +2,7 @@ package com.playlistrx.app.ui.settings
 
 import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -770,13 +771,30 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 if (processing.isRunning) {
-                                    Text(
-                                        text = "${processing.stage} · ${processing.detail}",
-                                        style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
+                                    val animatedProgress by animateFloatAsState(
+                                        targetValue = processing.percent.coerceIn(0.02f, 1f),
+                                        label = "settings_run_progress"
                                     )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${processing.stage} · ${processing.detail}",
+                                            style = MaterialTheme.typography.bodySmall.copy(color = RxInk),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = "${(processing.percent * 100).toInt()}%",
+                                            fontFamily = RxMonoFont,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RxRedBright
+                                        )
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     LinearProgressIndicator(
-                                        progress = { processing.percent.coerceIn(0.02f, 1f) },
+                                        progress = { animatedProgress },
                                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                                         color = RxRed,
                                         trackColor = RxSurfaceElevated
@@ -795,8 +813,23 @@ fun SettingsScreen(
                         val activeLogs = if (processing.isRunning && processing.logs.isNotEmpty()) processing.logs else cache.lastLogLines
                         if (activeLogs.isNotEmpty()) {
                             item {
+                                var copiedLog by remember { mutableStateOf(false) }
                                 RxCard {
-                                    RxSectionHeader("Recent Run Log", "${activeLogs.size} lines")
+                                    RxSectionHeader(
+                                        title = "Recent Run Log",
+                                        subtitle = "${activeLogs.size} lines (showing latest ${minOf(activeLogs.size, 80)})",
+                                        trailing = {
+                                            RxBadgeTag(
+                                                text = if (copiedLog) "COPIED" else "COPY LOG",
+                                                fg = RxInk,
+                                                bg = RxSurfaceElevated,
+                                                modifier = Modifier.clickable {
+                                                    clipboard.setText(AnnotatedString(activeLogs.joinToString("\n")))
+                                                    copiedLog = true
+                                                }
+                                            )
+                                        }
+                                    )
                                     Spacer(Modifier.height(8.dp))
                                     Column(
                                         modifier = Modifier
@@ -807,7 +840,7 @@ fun SettingsScreen(
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        activeLogs.takeLast(20).forEach { line ->
+                                        activeLogs.takeLast(80).forEach { line ->
                                             Text(
                                                 text = line,
                                                 fontFamily = RxMonoFont,

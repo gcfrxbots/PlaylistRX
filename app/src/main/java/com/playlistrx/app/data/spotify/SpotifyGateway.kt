@@ -13,6 +13,8 @@ interface SpotifyGateway {
     val apiCallCount: Int
     fun resetApiCallCount()
 
+    fun setDiagnosticLogger(logger: ((String) -> Unit)?) {}
+
     suspend fun getCurrentUser(): SpotifyUserProfile
     suspend fun getAllUserPlaylists(): List<PlaylistSummaryOption>
     suspend fun findPlaylistIdByName(name: String): String?
@@ -24,6 +26,9 @@ interface SpotifyGateway {
     ): String
 
     suspend fun getPlaylistTracks(playlistId: String): List<String>
+    suspend fun getPlaylistTracks(playlistId: String, onBatch: (fetched: Int) -> Unit): List<String> =
+        getPlaylistTracks(playlistId)
+
     suspend fun getLikedTracks(onBatch: (fetched: Int) -> Unit = {}): List<String>
     suspend fun getUserTopTracks(maxTracks: Int, timeRange: String): List<String>
     suspend fun getTracksInfo(trackIds: List<String>, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): Map<String, TrackMetadata>
@@ -31,5 +36,23 @@ interface SpotifyGateway {
 
     suspend fun clearManagedPlaylist(playlistId: String, guard: ManagedPlaylistGuard)
     suspend fun addTracksToManagedPlaylist(playlistId: String, trackIds: List<String>, guard: ManagedPlaylistGuard)
+
+    /**
+     * Replaces a managed playlist's tracks with the fewest possible API calls:
+     * atomic PUT for the first up to 100 tracks (or empty clear), followed by POST batches of 100.
+     */
+    suspend fun replaceManagedPlaylistTracks(
+        playlistId: String,
+        trackIds: List<String>,
+        guard: ManagedPlaylistGuard,
+        onBatch: (written: Int, total: Int) -> Unit = { _, _ -> }
+    ) {
+        clearManagedPlaylist(playlistId, guard)
+        if (trackIds.isNotEmpty()) {
+            addTracksToManagedPlaylist(playlistId, trackIds, guard)
+        }
+        onBatch(trackIds.size, trackIds.size)
+    }
+
     suspend fun uploadManagedPlaylistCover(playlistId: String, jpegBytes: ByteArray, guard: ManagedPlaylistGuard)
 }

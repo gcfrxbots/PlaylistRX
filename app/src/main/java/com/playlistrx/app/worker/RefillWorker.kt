@@ -14,7 +14,10 @@ import androidx.work.WorkerParameters
 import com.playlistrx.app.MainActivity
 import com.playlistrx.app.PlaylistRxApp
 import com.playlistrx.app.R
+import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.ProcessingResult
 import com.playlistrx.app.domain.RunRecord
+import com.playlistrx.app.domain.WeightCalculator
 import java.util.UUID
 
 class RefillWorker(
@@ -28,6 +31,9 @@ class RefillWorker(
         ensureChannels(applicationContext)
 
         val startedAt = System.currentTimeMillis()
+        var lastStage = ""
+        var lastNotifyMs = 0L
+
         try {
             setForeground(createForegroundInfo("Starting playlist update…", 0))
         } catch (_: Exception) {
@@ -39,8 +45,13 @@ class RefillWorker(
                 settings = settings,
                 trigger = "Scheduled",
                 onProgressUpdate = { p ->
-                    val pct = (p.percent * 100).toInt().coerceIn(0, 100)
-                    setForegroundAsync(createForegroundInfo(p.detail.ifBlank { p.stage }, pct))
+                    val now = System.currentTimeMillis()
+                    if (p.stage != lastStage || now - lastNotifyMs >= PROGRESS_NOTIFY_THROTTLE_MS) {
+                        lastStage = p.stage
+                        lastNotifyMs = now
+                        val pct = (p.percent * 100).toInt().coerceIn(0, 100)
+                        setForegroundAsync(createForegroundInfo(p.detail.ifBlank { p.stage }, pct))
+                    }
                 }
             )
             app.cacheRepository.saveRunResult(
@@ -49,25 +60,41 @@ class RefillWorker(
                 record = result.record,
                 logs = result.logs
             )
+            val (summary, report) = buildSuccessReport(result)
             postCompletionNotification(
-                title = "PlaylistRX Run Complete",
-                body = "${result.record.masterCount} Master · ${result.record.radioCount} Radio tracks updated"
+                title = "PlaylistRX Automatic Run Complete",
+                summary = summary,
+                expandedBody = report
             )
             RefillScheduler.scheduleNext(applicationContext, settings.schedule)
             Result.success()
         } catch (e: Exception) {
+            val durationSec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(1L)
+            val capturedLogs = app.processor.progress.value.logs
+            val failLogs = if (capturedLogs.isNotEmpty()) {
+                capturedLogs + "Scheduled run failed: ${e.message}"
+            } else {
+                listOf("Scheduled run failed: ${e.message}")
+            }
             val failRecord = RunRecord(
                 id = UUID.randomUUID().toString(),
                 startedAtEpochMs = startedAt,
                 completedAtEpochMs = System.currentTimeMillis(),
                 trigger = "Scheduled",
                 success = false,
+                apiCalls = app.apiClient.apiCallCount,
                 errorMessage = e.message ?: "Unknown error"
             )
-            app.cacheRepository.saveFailedRun(failRecord, listOf("Scheduled run failed: ${e.message}"))
+            app.cacheRepository.saveFailedRun(failRecord, failLogs)
+            val (summary, report) = buildFailureReport(
+                stage = app.processor.progress.value.stage.ifBlank { "Unknown" },
+                errorMessage = e.message ?: "Unexpected error",
+                durationSec = durationSec
+            )
             postCompletionNotification(
-                title = "PlaylistRX Run Failed",
-                body = e.message ?: "Tap to inspect logs and reconnect Spotify."
+                title = "PlaylistRX Automatic Run Failed",
+                summary = summary,
+                expandedBody = report
             )
             RefillScheduler.scheduleNext(applicationContext, settings.schedule)
             Result.failure()
@@ -91,7 +118,7 @@ class RefillWorker(
         }
     }
 
-    private fun postCompletionNotification(title: String, body: String) {
+    private fun postCompletionNotification(title: String, summary: String, expandedBody: String) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -105,8 +132,8 @@ class RefillWorker(
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_STATUS)
             .setSmallIcon(R.drawable.ic_stat_rx)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
@@ -120,6 +147,64 @@ class RefillWorker(
         const val NOTIF_PROGRESS_ID = 4101
         const val NOTIF_STATUS_ID = 4102
         const val NOTIF_UPDATE_ID = 4103
+
+        private const val PROGRESS_NOTIFY_THROTTLE_MS = 400L
+
+        /**
+         * Builds the compact summary line and expandable multi-line report for a successful scheduled run.
+         */
+        fun buildSuccessReport(result: ProcessingResult): Pair<String, String> {
+            val rec = result.record
+            val durationSec = ((rec.completedAtEpochMs - rec.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
+            val master = result.snapshots[ManagedPlaylistRole.MASTER.name]
+            val radio = result.snapshots[ManagedPlaylistRole.RADIO.name]
+            val tooMuch = result.snapshots[ManagedPlaylistRole.TOO_MUCH.name]
+
+            val summary = "${rec.masterCount} Master · ${rec.radioCount} Radio · ${durationSec}s (${rec.apiCalls} API calls)"
+            val lines = mutableListOf<String>()
+            lines += buildString {
+                append("Master: ${rec.masterCount} songs")
+                if (master != null) {
+                    append(" (avg wt ${WeightCalculator.trimNum(master.averageWeight)}")
+                    val rej = master.visibleRejectedTracks.size
+                    if (rej > 0) append(", $rej rejected")
+                    append(")")
+                }
+            }
+            lines += buildString {
+                append("Radio: ${rec.radioCount} songs")
+                if (radio != null) {
+                    append(" (avg wt ${WeightCalculator.trimNum(radio.averageWeight)}")
+                    val rej = radio.visibleRejectedTracks.size
+                    if (rej > 0) append(", $rej rejected")
+                    append(")")
+                }
+            }
+            lines += buildString {
+                append("Too Much: ${rec.tooMuchCount} songs")
+                val blCount = tooMuch?.artistFatigue?.count { it.isBlacklisted } ?: rec.blacklistedArtistCount
+                if (blCount > 0) append(" · $blCount blacklisted artists")
+            }
+            lines += "Finished in ${durationSec}s · ${rec.apiCalls} Spotify API calls"
+            if (rec.warnings.isNotEmpty()) {
+                lines += "Warnings (${rec.warnings.size}): ${rec.warnings.first()}"
+            }
+            return summary to lines.joinToString("\n")
+        }
+
+        /**
+         * Builds the compact summary line and expandable report for a failed scheduled run.
+         */
+        fun buildFailureReport(stage: String, errorMessage: String, durationSec: Long): Pair<String, String> {
+            val summary = "Failed during $stage: $errorMessage"
+            val report = buildString {
+                append("Stage: $stage\n")
+                append("Error: $errorMessage\n")
+                append("Elapsed: ${durationSec}s\n")
+                append("Tap to inspect run logs.")
+            }
+            return summary to report
+        }
 
         fun ensureChannels(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

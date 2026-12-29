@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 8,
-  "versionName": "1.3.4",
+  "versionCode": 9,
+  "versionName": "1.4.0",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Added Starting Weight (Not in My Playlists) global & per-playlist setting (default 9), excluding Spotify auto-playlists.",
-  "sha256": "9e17e9ea30fb9b24109ad40b2fd85d9af3a7deec0e74cd55b75eca9a5973a61d",
-  "publishedAt": "2026-12-29T22:03:03Z"
+  "releaseNotes": "Fixed stuck Generating Radio hang, major Spotify API call optimization, verbose copyable logs, smooth progress bar, and detailed automatic-run report notification.",
+  "sha256": "7c92dd367c429ff2e2394f01f298defa2c8a5c181339b829f7697d8609818c11",
+  "publishedAt": "2026-12-29T23:39:39Z"
 }

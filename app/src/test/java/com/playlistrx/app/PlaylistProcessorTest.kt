@@ -1,6 +1,7 @@
 package com.playlistrx.app
 
 import com.playlistrx.app.data.spotify.ManagedPlaylistGuard
+import com.playlistrx.app.data.spotify.SpotifyApiException
 import com.playlistrx.app.data.spotify.SpotifyGateway
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.ManagedPlaylistRole
@@ -9,6 +10,7 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.RejectionCategory
 import com.playlistrx.app.domain.SpotifyUserProfile
 import com.playlistrx.app.domain.TrackMetadata
+import com.playlistrx.app.worker.RefillWorker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -209,5 +211,42 @@ class PlaylistProcessorTest {
         assertFalse(masterRejected.any { it.category == RejectionCategory.DEDUPLICATED })
         assertTrue(masterRejected.any { it.category == RejectionCategory.MASTER_CAP_TRUNCATED })
         assertTrue(radioRejected.any { it.category == RejectionCategory.EXCLUDED_WORD && it.track.id == "r_live" })
+
+        // Verify scheduled-run completion notification report contains rich run metrics
+        val (summary, report) = RefillWorker.buildSuccessReport(result)
+        assertTrue(summary.contains("Master"))
+        assertTrue(summary.contains("Radio"))
+        assertTrue(summary.contains("API calls"))
+        assertTrue(report.contains("Master:"))
+        assertTrue(report.contains("Radio:"))
+        assertTrue(report.contains("Too Much:"))
+    }
+
+    @Test
+    fun consecutive429sTriggerRadioCircuitBreakerWithoutHanging() = runTest {
+        val baseFake = FakeSpotifyGateway()
+        // Seed Master with 4 distinct artists so the 3-consecutive-429 breaker trips before the 4th
+        baseFake.playlists["pl_master"] = mutableListOf("s1", "s3", "s5", "dw1")
+        val rateLimitedArtists = mutableListOf<String>()
+        val gateway = object : SpotifyGateway by baseFake {
+            override suspend fun getArtistTopTracks(artistId: String, artistName: String, market: String): List<TrackMetadata> {
+                rateLimitedArtists += artistId
+                throw SpotifyApiException(429, "Rate limited")
+            }
+        }
+        val processor = PlaylistProcessor(gateway = gateway, random = Random(1))
+        val settings = AppSettings(
+            global = AppSettings().global.copy(playlistsToInclude = listOf("Chill")),
+            master = AppSettings().master.copy(masterSongsLimit = 10, includeRadioInMaster = true),
+            radio = AppSettings().radio.copy(numberOfRadioArtists = 10, includeDiscoverWeeklyInRadio = true)
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Scheduled")
+        assertTrue(result.record.success)
+        assertEquals(3, rateLimitedArtists.size)
+        assertTrue(result.record.warnings.any { it.contains("early") || it.contains("429") })
+        assertTrue(result.logs.any { it.contains("Stopping Radio artist lookups early") })
+        // Even though Radio artists were rate limited, Master and Discover Weekly completed cleanly
+        assertTrue(baseFake.playlists["pl_radio"]!!.contains("dw1"))
     }
 }

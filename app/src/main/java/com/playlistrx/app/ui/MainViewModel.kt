@@ -201,11 +201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val id = app.apiClient.getOrCreateManagedPlaylist(
                         role = role,
                         name = name,
-                        description = if (role == ManagedPlaylistRole.TOO_MUCH) {
-                            "Songs I Hear Too Much - curated by you"
-                        } else {
-                            "Managed by PlaylistRX"
-                        },
+                        description = role.playlistDescription,
                         guard = guard
                     )
                     val bytes = app.loadCoverBytes(role) ?: continue
