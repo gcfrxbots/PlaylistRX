@@ -148,7 +148,12 @@ class PlaylistProcessor(
                 gateway.getTracksInfo(uniqueTooMuchIds)
             } else emptyMap()
 
+            val ignoredOverplayed = settings.global.ignoredOverplayedArtists
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
             val artistTooMuchCounts = WeightCalculator.computeArtistTooMuchCounts(tooMuchRawIds, tooMuchInfo)
+                .filterKeys { it.trim().lowercase() !in ignoredOverplayed }
 
             val masterAutoBlacklist = WeightCalculator.computeAutoBlacklistedArtists(
                 artistTooMuchCounts, masterEffective.weighting.artistBlacklistMinSongs
@@ -623,7 +628,12 @@ class PlaylistProcessor(
 
         val tooMuchCounts = linkedMapOf<String, Int>()
         for (tid in tooMuchTracks) tooMuchCounts[tid] = (tooMuchCounts[tid] ?: 0) + 1
+        val ignoredOverplayed = settings.global.ignoredOverplayedArtists
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val artistTooMuchCounts = WeightCalculator.computeArtistTooMuchCounts(tooMuchTracks, trackInfo)
+            .filterKeys { it.trim().lowercase() !in ignoredOverplayed }
 
         val masterEff = settings.resolveFor(ManagedPlaylistRole.MASTER)
         val radioEff = settings.resolveFor(ManagedPlaylistRole.RADIO)

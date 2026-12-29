@@ -7,7 +7,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -226,6 +228,7 @@ private fun PlaylistsListView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaylistDirectoryEntry(
     indexLabel: String,
@@ -312,38 +315,18 @@ private fun PlaylistDirectoryEntry(
             Spacer(Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = playlistName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    when {
-                        role == ManagedPlaylistRole.TOO_MUCH -> PaperStamp(
-                            text = "READ-ONLY",
-                            color = WeightModerate,
-                            bgColor = WeightModerateWash.copy(alpha = 0.72f),
-                            rotationDeg = -2f
-                        )
-                        overridesCount > 0 -> PaperStamp(
-                            text = "$overridesCount OVR",
-                            color = RxRedBright,
-                            bgColor = RxRedWash.copy(alpha = 0.7f),
-                            rotationDeg = -2.5f
-                        )
-                    }
-                }
+                Text(
+                    text = playlistName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
 
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(6.dp))
 
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     RxBadgeTag(text = "$trackCount SONGS", fg = RxInk, bg = RxSurfaceElevated)
                     if (trackCount > 0) {
@@ -352,9 +335,25 @@ private fun PlaylistDirectoryEntry(
                     if (rejectedCount > 0) {
                         RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
                     }
+                    when {
+                        role == ManagedPlaylistRole.TOO_MUCH -> PaperStamp(
+                            text = "READ-ONLY",
+                            color = WeightModerate,
+                            bgColor = WeightModerateWash.copy(alpha = 0.72f),
+                            rotationDeg = -2f,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        overridesCount > 0 -> PaperStamp(
+                            text = "$overridesCount OVR",
+                            color = RxRedBright,
+                            bgColor = RxRedWash.copy(alpha = 0.7f),
+                            rotationDeg = -2.5f,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(5.dp))
 
                 Text(
                     text = summaryLine,
@@ -542,27 +541,35 @@ private fun PlaylistDetailView(
                         Text(
                             text = playlistName,
                             style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = buildString {
-                                append("Avg wt ${WeightCalculator.trimNum(snapshot?.averageWeight ?: 0f)}")
-                                if ((snapshot?.lastUpdatedEpochMs ?: 0L) > 0L) {
-                                    append(" · Updated ${formatRelativeTime(snapshot!!.lastUpdatedEpochMs)}")
-                                }
-                            },
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    if (selectedRole == ManagedPlaylistRole.TOO_MUCH) {
-                        Spacer(Modifier.width(6.dp))
-                        PaperStamp(
-                            text = "READ-ONLY INPUT",
-                            color = WeightModerate,
-                            bgColor = WeightModerateWash.copy(alpha = 0.72f),
-                            rotationDeg = -2f
-                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = buildString {
+                                    append("Avg wt ${WeightCalculator.trimNum(snapshot?.averageWeight ?: 0f)}")
+                                    if ((snapshot?.lastUpdatedEpochMs ?: 0L) > 0L) {
+                                        append(" · Updated ${formatRelativeTime(snapshot!!.lastUpdatedEpochMs)}")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (selectedRole == ManagedPlaylistRole.TOO_MUCH) {
+                                Spacer(Modifier.width(8.dp))
+                                PaperStamp(
+                                    text = "READ-ONLY INPUT",
+                                    color = WeightModerate,
+                                    bgColor = WeightModerateWash.copy(alpha = 0.72f),
+                                    rotationDeg = -2f
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -626,9 +633,54 @@ private fun PlaylistDetailView(
                     ),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (selectedRole == ManagedPlaylistRole.TOO_MUCH && !snapshot?.artistFatigue.isNullOrEmpty()) {
+                    if (selectedRole == ManagedPlaylistRole.TOO_MUCH) {
                         item {
-                            OverplayedArtistsCard(snapshot!!.artistFatigue)
+                            OverplayedArtistsCard(
+                                fatigue = snapshot?.artistFatigue.orEmpty(),
+                                manualBlacklist = settings.global.manualArtistBlacklist,
+                                ignoredArtists = settings.global.ignoredOverplayedArtists,
+                                onAddArtist = { raw ->
+                                    val clean = raw.trim()
+                                    if (clean.isNotEmpty()) {
+                                        onUpdateSettings { s ->
+                                            val updatedIgnored = s.global.ignoredOverplayedArtists.filterNot {
+                                                it.equals(clean, ignoreCase = true)
+                                            }
+                                            val updatedManual = if (s.global.manualArtistBlacklist.any { it.equals(clean, ignoreCase = true) }) {
+                                                s.global.manualArtistBlacklist
+                                            } else {
+                                                s.global.manualArtistBlacklist + clean
+                                            }
+                                            s.copy(
+                                                global = s.global.copy(
+                                                    manualArtistBlacklist = updatedManual,
+                                                    ignoredOverplayedArtists = updatedIgnored
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                onRemoveArtist = { name, isManual ->
+                                    onUpdateSettings { s ->
+                                        val updatedManual = s.global.manualArtistBlacklist.filterNot {
+                                            it.equals(name, ignoreCase = true)
+                                        }
+                                        val updatedIgnored = if (!isManual) {
+                                            if (s.global.ignoredOverplayedArtists.any { it.equals(name, ignoreCase = true) }) {
+                                                s.global.ignoredOverplayedArtists
+                                            } else {
+                                                s.global.ignoredOverplayedArtists + name
+                                            }
+                                        } else s.global.ignoredOverplayedArtists
+                                        s.copy(
+                                            global = s.global.copy(
+                                                manualArtistBlacklist = updatedManual,
+                                                ignoredOverplayedArtists = updatedIgnored
+                                            )
+                                        )
+                                    }
+                                }
+                            )
                             Spacer(Modifier.height(8.dp))
                         }
                     }
@@ -1679,28 +1731,161 @@ private fun WeightBreakdownSheet(item: SheetSelection) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private data class OverplayedArtistChip(
+    val name: String,
+    val label: String,
+    val isBlacklisted: Boolean,
+    val isManual: Boolean
+)
+
 @Composable
-private fun OverplayedArtistsCard(fatigue: List<ArtistFatigueEntry>) {
-    val flagged = fatigue.filter { it.isBlacklisted || it.appliedPenalty > 0f }.take(12)
-    if (flagged.isEmpty()) return
-    RxCard {
-        RxSectionHeader("Overplayed Artists", "${flagged.size} artists penalized or blacklisted")
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            flagged.forEach { item ->
-                val fg = if (item.isBlacklisted) WeightZero else WeightModerate
-                val bg = if (item.isBlacklisted) WeightZeroWash else WeightModerateWash
-                val label = if (item.isBlacklisted) {
-                    "${item.artistName} (${item.tooMuchSongCount}) BLK"
-                } else {
-                    "${item.artistName} (${item.tooMuchSongCount}) -${WeightCalculator.trimNum(item.appliedPenalty)}"
+private fun OverplayedArtistsCard(
+    fatigue: List<ArtistFatigueEntry>,
+    manualBlacklist: List<String>,
+    ignoredArtists: List<String>,
+    onAddArtist: (String) -> Unit,
+    onRemoveArtist: (name: String, isManual: Boolean) -> Unit
+) {
+    val ignoredLower = remember(ignoredArtists) {
+        ignoredArtists.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val chips = remember(fatigue, manualBlacklist, ignoredLower) {
+        val list = mutableListOf<OverplayedArtistChip>()
+        val seen = mutableSetOf<String>()
+        fatigue
+            .filter { (it.isBlacklisted || it.appliedPenalty > 0f) && it.artistName.trim().lowercase() !in ignoredLower }
+            .forEach { item ->
+                val key = item.artistName.trim().lowercase()
+                if (seen.add(key)) {
+                    val label = if (item.isBlacklisted) {
+                        "${item.artistName} (${item.tooMuchSongCount}) BLK"
+                    } else {
+                        "${item.artistName} (${item.tooMuchSongCount}) -${WeightCalculator.trimNum(item.appliedPenalty)}"
+                    }
+                    list += OverplayedArtistChip(
+                        name = item.artistName,
+                        label = label,
+                        isBlacklisted = item.isBlacklisted,
+                        isManual = false
+                    )
                 }
-                RxBadgeTag(text = label, fg = fg, bg = bg)
             }
+        manualBlacklist
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .forEach { name ->
+                val key = name.lowercase()
+                if (seen.add(key)) {
+                    list += OverplayedArtistChip(
+                        name = name,
+                        label = "$name · BLK",
+                        isBlacklisted = true,
+                        isManual = true
+                    )
+                }
+            }
+        list
+    }
+
+    var artistDraft by remember { mutableStateOf("") }
+
+    PaperFormBox(fillAlpha = 0.44f) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "OVERPLAYED ARTISTS",
+                fontFamily = RxMonoFont,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = RxRedBright
+            )
+            Text(
+                text = "${chips.size} · swipe, tap ×",
+                fontFamily = RxMonoFont,
+                fontSize = 9.sp,
+                color = RxTextMuted
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        if (chips.isEmpty()) {
+            Text(
+                text = "No overplayed or blacklisted artists yet.",
+                style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                chips.forEach { chip ->
+                    val fg = if (chip.isBlacklisted) WeightZero else WeightModerate
+                    val bg = if (chip.isBlacklisted) WeightZeroWash else WeightModerateWash
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(bg.copy(alpha = 0.88f))
+                            .border(1.dp, fg.copy(alpha = 0.6f), RoundedCornerShape(3.dp))
+                            .clickable { onRemoveArtist(chip.name, chip.isManual) }
+                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = chip.label,
+                            fontFamily = RxMonoFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = fg,
+                            maxLines = 1
+                        )
+                        RxIcons.CloseX(color = fg, size = 10.dp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = artistDraft,
+                onValueChange = { artistDraft = it },
+                placeholder = { Text("Add artist…", color = RxTextMuted, fontSize = 12.sp) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = RxInk),
+                shape = RoundedCornerShape(4.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RxBorderStrong,
+                    unfocusedBorderColor = RxBorder,
+                    focusedTextColor = RxInk,
+                    unfocusedTextColor = RxInk,
+                    cursorColor = RxRed,
+                    focusedContainerColor = RxCanvas.copy(alpha = 0.72f),
+                    unfocusedContainerColor = RxCanvas.copy(alpha = 0.56f)
+                )
+            )
+            RxSecondaryButton(
+                text = "Add",
+                onClick = {
+                    val clean = artistDraft.trim()
+                    if (clean.isNotEmpty()) {
+                        onAddArtist(clean)
+                        artistDraft = ""
+                    }
+                },
+                enabled = artistDraft.trim().isNotEmpty(),
+                modifier = Modifier.height(42.dp)
+            )
         }
     }
 }

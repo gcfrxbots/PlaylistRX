@@ -675,7 +675,7 @@ fun PaperSignatureFooter(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "SIGNATURE LINE",
+                text = "THE FIX YOUR PLAYLIST NEEDS",
                 fontFamily = RxMonoFont,
                 fontSize = 8.sp,
                 letterSpacing = 0.8.sp,

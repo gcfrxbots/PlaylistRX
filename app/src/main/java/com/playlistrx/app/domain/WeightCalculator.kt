@@ -24,11 +24,17 @@ object WeightCalculator {
         val topIdx = topPositions[track.id] // 0-based index like PlaylistRX.py
         val artistCount = findArtistTooMuchCount(track.artistName, artistTooMuchCountsByName)
 
+        val isIgnoredOverplayed = settings.ignoredOverplayedArtists.any {
+            it.isNotBlank() && track.artistName.equals(it.trim(), ignoreCase = true)
+        }
+
         // Check blacklist (case-insensitive substring match, mirroring PlaylistRX.py)
         if (settings.artistBlacklistEnabled) {
-            val matchedAuto = autoBlacklistedArtistNames.firstOrNull { bl ->
-                bl.isNotBlank() && track.artistName.contains(bl, ignoreCase = true)
-            }
+            val matchedAuto = if (!isIgnoredOverplayed) {
+                autoBlacklistedArtistNames.firstOrNull { bl ->
+                    bl.isNotBlank() && track.artistName.contains(bl, ignoreCase = true)
+                }
+            } else null
             if (matchedAuto != null) {
                 return WeightEvaluation(
                     baseWeight = cfg.baseWeight,
@@ -117,7 +123,7 @@ object WeightCalculator {
         }
 
         // 3. Artist fatigue penalty (3+ songs / 6+ songs in Too Much)
-        if (settings.artistIHearTooMuchEnabled && artistCount >= cfg.artistTooMuchTier1MinSongs) {
+        if (!isIgnoredOverplayed && settings.artistIHearTooMuchEnabled && artistCount >= cfg.artistTooMuchTier1MinSongs) {
             val artistBasePenalty = when {
                 artistCount >= cfg.artistTooMuchTier2MinSongs -> cfg.artistTooMuchTier2Penalty
                 artistCount >= cfg.artistTooMuchTier1MinSongs -> cfg.artistTooMuchTier1Penalty

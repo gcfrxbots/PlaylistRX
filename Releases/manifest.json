@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-29T21:24:55Z",
+  "updatedAtUtc": "2026-12-29T21:55:57Z",
   "app": {
-    "versionCode": 6,
-    "versionName": "1.3.2",
+    "versionCode": 7,
+    "versionName": "1.3.3",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "55090474f75b7e6e5652db78c9d29f6b7859708d7a91b7b137544fcaa2ce8633",
-    "sizeBytes": 9065449,
-    "notes": "Fixed torn bottom tab text clipping, themed snackbars/Dev button/sort chips/TimePickerDialog to light parchment with forceDarkAllowed=false, removed blurbs from the Playlists list, and synced the exact descriptions under each selected playlist and on Spotify."
+    "sha256": "537738e416ea02a0e3aa854c2fb8cef48d2829d6dc915ffe5e1f80c74f984a85",
+    "sizeBytes": 9081833,
+    "notes": "Compact horizontally scrolling Overplayed Artists card with add/remove controls, full playlist titles with angled READ-ONLY/OVR stickers tucked below, and updated footer caption."
   }
 }

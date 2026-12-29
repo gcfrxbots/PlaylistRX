@@ -137,4 +137,28 @@ class WeightCalculatorTest {
         assertTrue(WeightCalculator.isTitleExcluded("Alive in Color", listOf("Live")))
         assertFalse(WeightCalculator.isTitleExcluded("Studio Version", listOf("Live", "Documentary")))
     }
+
+    @Test
+    fun ignoredOverplayedArtistSkipsAutoBlacklistAndFatigue() {
+        val track = TrackMetadata(id = "t1", name = "Song", artistName = "Overplayed Artist")
+        val eff = AppSettings().copy(
+            global = AppSettings().global.copy(
+                weightModifier = 1f,
+                ignoredOverplayedArtists = listOf("overplayed artist")
+            )
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+
+        // Should skip both auto-blacklist and artist fatigue penalty
+        val eval = WeightCalculator.evaluate(
+            track = track,
+            topPositions = emptyMap(),
+            tooMuchCounts = emptyMap(),
+            artistTooMuchCountsByName = mapOf("Overplayed Artist" to 10),
+            autoBlacklistedArtistNames = setOf("Overplayed Artist"),
+            settings = eff
+        )
+        assertFalse(eval.isBlacklisted)
+        assertEquals(10f, eval.finalWeight, 0.01f)
+        assertTrue(eval.breakdown.isEmpty())
+    }
 }
