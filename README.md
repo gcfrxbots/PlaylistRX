@@ -1,8 +1,8 @@
 # PlaylistRX
 
-An Android app rebuild of `PlaylistRX.py` designed to make you less sick of your music and avoid Spotify's crappy shuffle algorithm. The original Python script is still hanging out in the repo root too.
+An Android app rebuild of `PlaylistRX.py` designed to make you less sick of your music and avoid Spotify's crappy shuffle algorithm. The original Python script is still available in the root repo and at PlaylistRX_Python.
 
-## What It Makes
+## What It Does
 
 PlaylistRX only ever touches playlists that start with `[RX]`. It never edits any of your other playlists — it only reads them.
 
