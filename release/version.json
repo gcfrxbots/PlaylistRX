@@ -1,7 +1,7 @@
 ﻿{
   "versionCode": 8,
   "versionName": "1.3.4",
-  "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+  "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/main/Releases/PlaylistRX.apk",
   "releaseNotes": "Added Starting Weight (Not in My Playlists) global & per-playlist setting (default 9), excluding Spotify auto-playlists.",
   "sha256": "9e17e9ea30fb9b24109ad40b2fd85d9af3a7deec0e74cd55b75eca9a5973a61d",
   "publishedAt": "2026-12-29T22:03:03Z"

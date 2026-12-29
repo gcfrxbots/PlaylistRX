@@ -1,13 +1,13 @@
 ﻿{
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
-  "branch": "dev",
+  "branch": "main",
   "updatedAtUtc": "2026-12-29T22:03:03Z",
   "app": {
     "versionCode": 8,
     "versionName": "1.3.4",
     "file": "PlaylistRX.apk",
-    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/main/Releases/PlaylistRX.apk",
     "sha256": "9e17e9ea30fb9b24109ad40b2fd85d9af3a7deec0e74cd55b75eca9a5973a61d",
     "sizeBytes": 9081833,
     "notes": "Added global and per-playlist Starting Weight (Not in My Playlists) setting (default 9), excluding Discover Weekly, Spotify auto-playlists, and [RX] playlists, plus Weight Preview toggle and breakdown label."
