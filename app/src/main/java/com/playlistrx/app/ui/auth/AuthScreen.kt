@@ -1,7 +1,6 @@
 package com.playlistrx.app.ui.auth
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,13 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.playlistrx.app.R
 import com.playlistrx.app.ui.components.RxBadgePill
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxPrimaryButton
@@ -84,20 +81,16 @@ fun AuthScreen(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        // Handmade Pharmacy Bottle Emblem
+        // Programmatic PRx Monogram Emblem
         Box(
             modifier = Modifier
-                .size(164.dp)
-                .clip(RoundedCornerShape(38.dp))
-                .background(RxSurfaceElevated)
-                .border(1.dp, RxBorderStrong, RoundedCornerShape(38.dp)),
+                .size(144.dp)
+                .clip(RoundedCornerShape(36.dp))
+                .background(RxCanvas)
+                .border(1.dp, RxBorderStrong, RoundedCornerShape(36.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_brand_bottle),
-                contentDescription = "PlaylistRX app emblem",
-                modifier = Modifier.size(148.dp)
-            )
+            PharmacyIcons.RxMonogram(size = 104.dp)
         }
 
         Spacer(Modifier.height(22.dp))
@@ -106,7 +99,7 @@ fun AuthScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PharmacyIcons.RxMonogram(color = RxRedBright, size = 26.dp)
+            PharmacyIcons.RxMonogram(size = 26.dp)
             Text(
                 text = "PlaylistRX",
                 style = MaterialTheme.typography.headlineLarge

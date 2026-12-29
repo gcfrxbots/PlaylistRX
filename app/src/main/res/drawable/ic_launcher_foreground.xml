@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!--
+        Programmatic PRx monogram (Option B, darker 3-tone flush)
+        Centered cleanly within Android's 66dp adaptive-icon safe zone.
+        Original normalized RxMonogram geometry scaled by 56 inside 108x108 (offset dx=25.44, dy=24.88).
+    -->
+    <!-- X cross-stroke (deepest oxblood red) -->
+    <path
+        android:pathData="M69.12,56.24 L54.56,71.92"
+        android:strokeColor="#941623"
+        android:strokeWidth="5.88"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- R diagonal leg (core Pharmacy Rx red) -->
+    <path
+        android:pathData="M49.52,51.76 L69.12,71.92"
+        android:strokeColor="#C41E2E"
+        android:strokeWidth="5.88"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- P stem + rounded bowl (slightly lighter Pharmacy red, drawn on top) -->
+    <path
+        android:pathData="M38.88,65.20 L38.88,36.08 L53.44,36.08 C63.52,36.08 63.52,51.76 53.44,51.76 L38.88,51.76"
+        android:strokeColor="#DE5866"
+        android:strokeWidth="5.88"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

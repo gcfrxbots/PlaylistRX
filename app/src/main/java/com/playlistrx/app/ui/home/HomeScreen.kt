@@ -97,11 +97,11 @@ fun HomeScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(RxRedWash)
-                            .border(1.dp, RxRed.copy(alpha = 0.5f), RoundedCornerShape(11.dp)),
+                            .background(RxCanvas)
+                            .border(1.dp, RxRed.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        PharmacyIcons.RxMonogram(color = RxRedBright, size = 22.dp)
+                        PharmacyIcons.RxMonogram(size = 26.dp)
                     }
                     Column {
                         Text(

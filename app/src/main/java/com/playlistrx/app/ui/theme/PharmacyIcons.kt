@@ -23,27 +23,53 @@ import androidx.compose.ui.unit.dp
 object PharmacyIcons {
 
     @Composable
-    fun RxMonogram(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    fun RxMonogram(
+        modifier: Modifier = Modifier,
+        size: Dp = 24.dp,
+        pColor: Color = Color(0xFFDE5866),
+        rLegColor: Color = Color(0xFFC41E2E),
+        xStrokeColor: Color = Color(0xFF941623)
+    ) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
             val stroke = Stroke(width = w * 0.105f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val p = Path().apply {
-                // Vertical stem of R
-                moveTo(w * 0.24f, h * 0.72f)
-                lineTo(w * 0.24f, h * 0.20f)
-                // Rounded bowl of R
-                lineTo(w * 0.50f, h * 0.20f)
-                cubicTo(w * 0.68f, h * 0.20f, w * 0.68f, h * 0.48f, w * 0.50f, h * 0.48f)
-                lineTo(w * 0.24f, h * 0.48f)
-                // Leg swooping into X
-                moveTo(w * 0.43f, h * 0.48f)
-                lineTo(w * 0.78f, h * 0.84f)
-                // Cross stroke of X
-                moveTo(w * 0.78f, h * 0.56f)
-                lineTo(w * 0.52f, h * 0.84f)
+
+            // Optical centering matching adaptive launcher icon
+            val ox = -w * 0.01f
+            val oy = -h * 0.02f
+
+            // 1. X cross-stroke (deepest oxblood red, bottom layer)
+            drawLine(
+                color = xStrokeColor,
+                start = Offset(w * 0.78f + ox, h * 0.56f + oy),
+                end = Offset(w * 0.52f + ox, h * 0.84f + oy),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round
+            )
+
+            // 2. R diagonal leg (core Pharmacy Rx red, middle layer)
+            drawLine(
+                color = rLegColor,
+                start = Offset(w * 0.43f + ox, h * 0.48f + oy),
+                end = Offset(w * 0.78f + ox, h * 0.84f + oy),
+                strokeWidth = stroke.width,
+                cap = StrokeCap.Round
+            )
+
+            // 3. P stem + rounded bowl (slightly lighter Pharmacy red, top layer)
+            val pPath = Path().apply {
+                moveTo(w * 0.24f + ox, h * 0.72f + oy)
+                lineTo(w * 0.24f + ox, h * 0.20f + oy)
+                lineTo(w * 0.50f + ox, h * 0.20f + oy)
+                cubicTo(
+                    w * 0.68f + ox, h * 0.20f + oy,
+                    w * 0.68f + ox, h * 0.48f + oy,
+                    w * 0.50f + ox, h * 0.48f + oy
+                )
+                lineTo(w * 0.24f + ox, h * 0.48f + oy)
             }
-            drawPath(p, color = color, style = stroke)
+            drawPath(pPath, color = pColor, style = stroke)
         }
     }
 
