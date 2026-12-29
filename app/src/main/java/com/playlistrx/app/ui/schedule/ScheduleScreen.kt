@@ -38,7 +38,7 @@ import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.ProcessingProgress
 import com.playlistrx.app.domain.RunRecord
 import com.playlistrx.app.domain.ScheduleFrequency
-import com.playlistrx.app.ui.components.RxBadgePill
+import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxPrimaryButton
@@ -48,8 +48,9 @@ import com.playlistrx.app.ui.components.RxToggleRow
 import com.playlistrx.app.ui.components.formatTimestamp
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
 import com.playlistrx.app.ui.theme.RxSurface
@@ -58,8 +59,8 @@ import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
-import com.playlistrx.app.ui.theme.WeightOverdose
-import com.playlistrx.app.ui.theme.WeightOverdoseWash
+import com.playlistrx.app.ui.theme.WeightZero
+import com.playlistrx.app.ui.theme.WeightZeroWash
 import com.playlistrx.app.worker.RefillScheduler
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -88,20 +89,20 @@ fun ScheduleScreen(
     ) {
         item {
             Column {
-                Text("Refill Schedule", style = MaterialTheme.typography.headlineMedium)
+                Text("Run Frequency", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Automatic background refills powered by Android WorkManager.",
-                    style = MaterialTheme.typography.bodySmall
+                    "Choose how often PlaylistRX automatically refreshes your playlists in the background.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
                 )
             }
         }
 
-        // Next refill status card
+        // Next scheduled run card
         item {
             RxCard(accentBorder = true) {
                 Text(
-                    text = "℞  NEXT SCHEDULED REFILL",
+                    text = "℞  NEXT SCHEDULED RUN",
                     fontFamily = RxMonoFont,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -117,19 +118,19 @@ fun ScheduleScreen(
                 if (processing.isRunning) {
                     Text(
                         text = "${processing.stage} · ${processing.detail}",
-                        style = MaterialTheme.typography.bodySmall.copy(color = RxCream)
+                        style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
                     )
                     Spacer(Modifier.height(6.dp))
                     LinearProgressIndicator(
                         progress = { processing.percent.coerceIn(0.02f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                        color = RxRedBright,
+                        color = RxRed,
                         trackColor = RxSurfaceElevated
                     )
                     Spacer(Modifier.height(10.dp))
                 }
                 RxPrimaryButton(
-                    text = if (processing.isRunning) "Dispensing…" else "Run Refill Now",
+                    text = if (processing.isRunning) "Running PlaylistRX…" else "Run Now",
                     onClick = onRunNow,
                     enabled = !processing.isRunning,
                     modifier = Modifier.fillMaxWidth()
@@ -137,14 +138,17 @@ fun ScheduleScreen(
             }
         }
 
-        // Schedule settings
+        // How often settings
         item {
             RxCard {
-                RxSectionHeader("Automation Rules")
+                RxSectionHeader(
+                    "How Often",
+                    "Runs automatically via Android WorkManager even when the app is closed"
+                )
                 Spacer(Modifier.height(6.dp))
                 RxToggleRow(
-                    title = "Enable Automatic Refills",
-                    subtitle = "Runs quietly in the background even when the app is closed.",
+                    title = "Enable Automatic Runs",
+                    subtitle = "When off, playlists only update when you tap Run Now.",
                     checked = sch.enabled,
                     onCheckedChange = { c -> onUpdateSettings { it.copy(schedule = it.schedule.copy(enabled = c)) } }
                 )
@@ -159,9 +163,9 @@ fun ScheduleScreen(
                         val active = sch.frequency == freq
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (active) RxRedWash else RxCanvas)
-                                .border(1.dp, if (active) RxRedBright else RxBorder, CircleShape)
+                                .border(1.dp, if (active) RxRed else RxBorder, RoundedCornerShape(6.dp))
                                 .clickable {
                                     onUpdateSettings { it.copy(schedule = it.schedule.copy(frequency = freq)) }
                                 }
@@ -171,6 +175,7 @@ fun ScheduleScreen(
                                 text = freq.label,
                                 fontFamily = RxMonoFont,
                                 fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) RxRedBright else RxTextSecondary
                             )
                         }
@@ -183,6 +188,7 @@ fun ScheduleScreen(
                         valueText = "Every ${sch.customIntervalHours}h",
                         value = sch.customIntervalHours.toFloat(),
                         valueRange = 2f..168f,
+                        subtitle = "Runs roughly every ${sch.customIntervalHours} hours after the last run.",
                         onValueChange = { v ->
                             onUpdateSettings {
                                 it.copy(schedule = it.schedule.copy(customIntervalHours = v.roundToInt()))
@@ -193,9 +199,9 @@ fun ScheduleScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(RxCanvas)
-                            .border(1.dp, RxBorder, RoundedCornerShape(12.dp))
+                            .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                             .clickable {
                                 TimePickerDialog(
                                     context,
@@ -214,8 +220,8 @@ fun ScheduleScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
-                            Text("Refill Time", style = MaterialTheme.typography.titleSmall)
-                            Text("Default is 3:00 AM daily", style = MaterialTheme.typography.bodySmall)
+                            Text("Preferred Run Time", style = MaterialTheme.typography.titleSmall)
+                            Text("Default is 3:00 AM so playlists feel fresh every morning", style = MaterialTheme.typography.bodySmall)
                         }
                         Text(
                             text = formattedTime,
@@ -227,16 +233,19 @@ fun ScheduleScreen(
                     }
                 }
                 RxDivider()
+                RxSectionHeader("Network & Battery Rules", "Wait until these conditions are met before running")
+                Spacer(Modifier.height(4.dp))
                 RxToggleRow(
                     title = "Wi-Fi Only",
-                    subtitle = "Wait for an unmetered network before running.",
+                    subtitle = "Saves mobile data by waiting for an unmetered network.",
                     checked = sch.requireUnmeteredNetwork,
                     onCheckedChange = { c ->
                         onUpdateSettings { it.copy(schedule = it.schedule.copy(requireUnmeteredNetwork = c)) }
                     }
                 )
                 RxToggleRow(
-                    title = "Require Battery Not Low",
+                    title = "Skip When Battery Is Low",
+                    subtitle = "Delays background updates until battery level recovers.",
                     checked = sch.requireBatteryNotLow,
                     onCheckedChange = { c ->
                         onUpdateSettings { it.copy(schedule = it.schedule.copy(requireBatteryNotLow = c)) }
@@ -244,6 +253,7 @@ fun ScheduleScreen(
                 )
                 RxToggleRow(
                     title = "Only While Charging",
+                    subtitle = "Best if you always plug in your phone overnight.",
                     checked = sch.requireCharging,
                     onCheckedChange = { c ->
                         onUpdateSettings { it.copy(schedule = it.schedule.copy(requireCharging = c)) }
@@ -252,19 +262,19 @@ fun ScheduleScreen(
             }
         }
 
-        // Live Dispensing Log
+        // Recent Run Log
         val activeLogs = if (processing.isRunning && processing.logs.isNotEmpty()) processing.logs else cache.lastLogLines
         if (activeLogs.isNotEmpty()) {
             item {
                 RxCard {
-                    RxSectionHeader("Dispensing Log", "${activeLogs.size} lines")
+                    RxSectionHeader("Recent Run Log", "${activeLogs.size} lines")
                     Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(RxCanvas)
-                            .border(1.dp, RxBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
@@ -281,16 +291,16 @@ fun ScheduleScreen(
             }
         }
 
-        // Refill History
+        // Run History
         item {
-            RxSectionHeader("Refill History", "${cache.runHistory.size} recorded runs")
+            RxSectionHeader("Run History", "${cache.runHistory.size} recorded runs")
         }
         if (cache.runHistory.isEmpty()) {
             item {
                 RxCard {
-                    Text("No refills yet", style = MaterialTheme.typography.titleSmall)
+                    Text("No runs yet", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Tap Run Refill Now above to dispense your first prescription.",
+                        "Tap Run Now above to build your playlists for the first time.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -307,7 +317,7 @@ fun ScheduleScreen(
 private fun RunHistoryCard(record: RunRecord) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         color = RxSurface,
         border = BorderStroke(1.dp, RxBorder)
     ) {
@@ -321,10 +331,10 @@ private fun RunHistoryCard(record: RunRecord) {
                     text = formatTimestamp(record.completedAtEpochMs),
                     style = MaterialTheme.typography.titleSmall
                 )
-                RxBadgePill(
+                RxBadgeTag(
                     text = if (record.success) "OK · ${record.trigger.uppercase()}" else "FAILED",
-                    fg = if (record.success) WeightHealthy else WeightOverdose,
-                    bg = if (record.success) WeightHealthyWash else WeightOverdoseWash
+                    fg = if (record.success) WeightHealthy else WeightZero,
+                    bg = if (record.success) WeightHealthyWash else WeightZeroWash
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -339,7 +349,7 @@ private fun RunHistoryCard(record: RunRecord) {
             } else {
                 Text(
                     text = record.errorMessage ?: "Unknown error",
-                    style = MaterialTheme.typography.bodySmall.copy(color = WeightOverdose)
+                    style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
                 )
             }
             if (record.warnings.isNotEmpty()) {

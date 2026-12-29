@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.playlistrx.app.BuildConfig
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.UpdateSettings
-import com.playlistrx.app.ui.components.RxBadgePill
+import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxPrimaryButton
@@ -60,12 +60,13 @@ import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxToggleRow
 import com.playlistrx.app.ui.components.formatRelativeTime
-import com.playlistrx.app.ui.theme.PharmacyIcons
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxIcons
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxOnRed
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -77,7 +78,7 @@ import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
 import com.playlistrx.app.ui.theme.WeightModerate
 import com.playlistrx.app.ui.theme.WeightModerateWash
-import com.playlistrx.app.ui.theme.WeightOverdose
+import com.playlistrx.app.ui.theme.WeightZero
 import com.playlistrx.app.updater.RemoteVersionInfo
 import com.playlistrx.app.updater.UpdateCheckResult
 
@@ -126,7 +127,7 @@ fun AuthScreen(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top utility bar with pre-auth Updates / Settings pill button
+        // Top utility bar with pre-auth Updates button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -140,17 +141,17 @@ fun AuthScreen(
             )
             Surface(
                 modifier = Modifier.clickable { showUpdatesSheet = true },
-                shape = CircleShape,
+                shape = RoundedCornerShape(8.dp),
                 color = if (hasPendingUpdate) RxRedWash else RxSurface,
-                border = BorderStroke(1.dp, if (hasPendingUpdate) RxRedBright else RxBorder)
+                border = BorderStroke(1.dp, if (hasPendingUpdate) RxRed else RxBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PharmacyIcons.ApothecaryDial(
-                        color = if (hasPendingUpdate) RxRedBright else RxTextSecondary,
+                    RxIcons.MixerSliders(
+                        color = if (hasPendingUpdate) RxRedBright else RxInk,
                         size = 16.dp
                     )
                     Text(
@@ -158,14 +159,14 @@ fun AuthScreen(
                         fontFamily = RxMonoFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (hasPendingUpdate) RxCream else RxTextSecondary
+                        color = if (hasPendingUpdate) RxRedBright else RxInk
                     )
                     if (hasPendingUpdate) {
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(RxRedBright)
+                                .background(RxRed)
                         )
                     }
                 }
@@ -177,32 +178,26 @@ fun AuthScreen(
         // Programmatic PRx Monogram Emblem
         Box(
             modifier = Modifier
-                .size(116.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .background(RxCanvas)
-                .border(1.dp, RxBorderStrong, RoundedCornerShape(30.dp)),
+                .size(112.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(RxSurface)
+                .border(1.dp, RxBorder, RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
-            PharmacyIcons.RxMonogram(size = 84.dp)
+            RxIcons.RxMonogram(size = 82.dp)
         }
 
         Spacer(Modifier.height(14.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PharmacyIcons.RxMonogram(size = 24.dp)
-            Text(
-                text = "PlaylistRX",
-                style = MaterialTheme.typography.headlineLarge
-            )
-        }
+        Text(
+            text = "PlaylistRX",
+            style = MaterialTheme.typography.headlineLarge
+        )
 
         Spacer(Modifier.height(6.dp))
 
         Text(
-            text = "A daily prescription for Spotify's shuffle.\nWeigh down overplayed tracks and keep your rotation fresh.",
+            text = "A smarter shuffle for Spotify.\nLower the chance of overplayed songs and keep your rotation fresh.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = RxTextSecondary
@@ -211,22 +206,22 @@ fun AuthScreen(
         Spacer(Modifier.height(12.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RxBadgePill("READ-ONLY SOURCES", fg = RxTextSecondary, bg = RxSurfaceElevated)
-            RxBadgePill("BYOC · PKCE", fg = RxRedBright, bg = RxRedWash)
+            RxBadgeTag("READ-ONLY SOURCES", fg = RxTextSecondary, bg = RxSurfaceElevated)
+            RxBadgeTag("BYOC · PKCE", fg = RxRedBright, bg = RxRedWash)
         }
 
         Spacer(Modifier.height(18.dp))
 
-        // Compact Update Available banner so broken Spotify auth can be patched in 1 tap
+        // Compact Update Available banner
         if (updateState is UpdateCheckResult.Available) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 14.dp)
                     .clickable { showUpdatesSheet = true },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = RxRedWash,
-                border = BorderStroke(1.dp, RxRed.copy(alpha = 0.65f))
+                border = BorderStroke(1.dp, RxRed)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -236,7 +231,7 @@ fun AuthScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Update Available · v${updateState.remote.versionName}",
-                            style = MaterialTheme.typography.titleSmall.copy(color = RxCream)
+                            style = MaterialTheme.typography.titleSmall.copy(color = RxInk)
                         )
                         Text(
                             text = updateState.remote.releaseNotes.ifBlank {
@@ -248,7 +243,7 @@ fun AuthScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    RxBadgePill("UPDATE", fg = RxCream, bg = RxRed)
+                    RxBadgeTag("UPDATE", fg = RxOnRed, bg = RxRed)
                 }
             }
         }
@@ -259,9 +254,9 @@ fun AuthScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 14.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(RxRedWash)
-                    .border(1.dp, RxRed.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .border(1.dp, RxRed, RoundedCornerShape(10.dp))
                     .clickable { onDismissError() }
                     .padding(14.dp)
             ) {
@@ -273,7 +268,7 @@ fun AuthScreen(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(color = RxCream)
+                        style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
                     )
                 }
             }
@@ -295,7 +290,7 @@ fun AuthScreen(
                     color = RxRedBright
                 )
                 if (trimmedClientId.isNotEmpty()) {
-                    RxBadgePill(
+                    RxBadgeTag(
                         text = if (looksValidClientId) "32-CHAR ID" else "CHECK LENGTH",
                         fg = if (looksValidClientId) WeightHealthy else WeightModerate,
                         bg = if (looksValidClientId) WeightHealthyWash else WeightModerateWash
@@ -330,19 +325,19 @@ fun AuthScreen(
                     modifier = Modifier.weight(1f),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = RxMonoFont,
-                        color = RxCream,
+                        color = RxInk,
                         fontSize = 13.sp
                     ),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = RxRedBright,
-                        unfocusedBorderColor = RxBorderStrong,
-                        focusedTextColor = RxCream,
-                        unfocusedTextColor = RxCream,
-                        cursorColor = RxRedBright,
+                        focusedBorderColor = RxBorderStrong,
+                        unfocusedBorderColor = RxBorder,
+                        focusedTextColor = RxInk,
+                        unfocusedTextColor = RxInk,
+                        cursorColor = RxRed,
                         focusedContainerColor = RxCanvas,
                         unfocusedContainerColor = RxCanvas
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
                 RxSecondaryButton(
                     text = "Paste",
@@ -362,7 +357,7 @@ fun AuthScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(RxRed.copy(alpha = 0.85f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -372,12 +367,15 @@ fun AuthScreen(
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = RxCream,
+                            color = RxOnRed,
                             strokeWidth = 2.dp
                         )
                         Text(
                             text = "Opening Spotify…",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = RxOnRed
+                            )
                         )
                     }
                 }
@@ -403,7 +401,6 @@ fun AuthScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Collapsible Advanced Redirect URI editor
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,19 +438,19 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = RxMonoFont,
-                            color = RxCream,
+                            color = RxInk,
                             fontSize = 12.sp
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RxRedBright,
-                            unfocusedBorderColor = RxBorderStrong,
-                            focusedTextColor = RxCream,
-                            unfocusedTextColor = RxCream,
-                            cursorColor = RxRedBright,
+                            focusedBorderColor = RxBorderStrong,
+                            unfocusedBorderColor = RxBorder,
+                            focusedTextColor = RxInk,
+                            unfocusedTextColor = RxInk,
+                            cursorColor = RxRed,
                             focusedContainerColor = RxCanvas,
                             unfocusedContainerColor = RxCanvas
                         ),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(8.dp)
                     )
                 }
             }
@@ -494,9 +491,9 @@ fun AuthScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(RxCanvas)
-                            .border(1.dp, RxBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                             .padding(12.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -569,9 +566,9 @@ fun AuthScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(RxCanvas)
-                                .border(1.dp, RxBorderStrong, RoundedCornerShape(10.dp))
+                                .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -581,7 +578,7 @@ fun AuthScreen(
                                 fontFamily = RxMonoFont,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = RxCream,
+                                color = RxInk,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
@@ -624,7 +621,7 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = "Troubleshooting & FAQ",
-                            style = MaterialTheme.typography.titleSmall.copy(color = RxCream)
+                            style = MaterialTheme.typography.titleSmall
                         )
                         Text(
                             text = if (showTroubleshooting) "HIDE" else "EXPAND",
@@ -668,7 +665,7 @@ fun AuthScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            PharmacyIcons.CrossBadge(color = RxRedBright, size = 12.dp)
+            RxIcons.MusicNote(color = RxRedBright, size = 13.dp)
             Text(
                 text = "Only edits your 3 [RX] playlists — never touches anything else.",
                 style = MaterialTheme.typography.bodySmall,
@@ -681,8 +678,8 @@ fun AuthScreen(
     if (showUpdatesSheet) {
         ModalBottomSheet(
             onDismissRequest = { showUpdatesSheet = false },
-            containerColor = RxSurfaceElevated,
-            contentColor = RxCream
+            containerColor = RxSurface,
+            contentColor = RxInk
         ) {
             PreAuthSettingsSheet(
                 updateState = updateState,
@@ -702,8 +699,8 @@ fun AuthScreen(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            containerColor = RxSurfaceElevated,
-            title = { Text("Import JSON / config.json", color = RxCream) },
+            containerColor = RxSurface,
+            title = { Text("Import JSON / config.json", color = RxInk) },
             text = {
                 OutlinedTextField(
                     value = importDraft,
@@ -718,7 +715,7 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth().height(200.dp),
                     textStyle = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = RxMonoFont,
-                        color = RxCream
+                        color = RxInk
                     )
                 )
             },
@@ -770,7 +767,7 @@ private fun PreAuthSettingsSheet(
                 modifier = Modifier.weight(1f)
             )
             if (updateState is UpdateCheckResult.UpToDate) {
-                RxBadgePill("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
+                RxBadgeTag("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
             }
         }
 
@@ -822,8 +819,8 @@ private fun PreAuthSettingsSheet(
                 LinearProgressIndicator(
                     progress = { updateState.progress.coerceIn(0.02f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                    color = RxRedBright,
-                    trackColor = RxBorderStrong
+                    color = RxRed,
+                    trackColor = RxSurfaceElevated
                 )
             }
             is UpdateCheckResult.ReadyToInstall -> {
@@ -836,7 +833,7 @@ private fun PreAuthSettingsSheet(
             is UpdateCheckResult.Error -> {
                 Text(
                     text = updateState.message,
-                    style = MaterialTheme.typography.bodySmall.copy(color = WeightOverdose)
+                    style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
                 )
                 RxSecondaryButton(
                     text = "Retry Update Check",
@@ -883,13 +880,13 @@ private fun PreAuthTextField(label: String, value: String, onValueChange: (Strin
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = RxRedBright,
-            unfocusedBorderColor = RxBorderStrong,
-            focusedTextColor = RxCream,
-            unfocusedTextColor = RxCream,
-            cursorColor = RxRedBright,
+            focusedBorderColor = RxBorderStrong,
+            unfocusedBorderColor = RxBorder,
+            focusedTextColor = RxInk,
+            unfocusedTextColor = RxInk,
+            cursorColor = RxRed,
             focusedContainerColor = RxCanvas,
             unfocusedContainerColor = RxCanvas,
             focusedLabelColor = RxRedBright,
@@ -912,9 +909,9 @@ private fun SetupStepRow(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(RxRedWash)
-                .border(1.dp, RxRed.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+                .border(1.dp, RxRed.copy(alpha = 0.55f), RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -946,9 +943,9 @@ private fun FaqItem(q: String, a: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(RxCanvas)
-            .border(1.dp, RxBorder, RoundedCornerShape(10.dp))
+            .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Text(text = q, style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp))

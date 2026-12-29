@@ -1,5 +1,6 @@
 package com.playlistrx.app.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,7 +45,7 @@ import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.TopTracksTimeRange
 import com.playlistrx.app.domain.WeightCalculator
-import com.playlistrx.app.ui.components.RxBadgePill
+import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
@@ -58,16 +59,18 @@ import com.playlistrx.app.ui.playlist.SourcePlaylistPickerDialog
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
+import com.playlistrx.app.ui.theme.RxSurface
 import com.playlistrx.app.ui.theme.RxSurfaceElevated
 import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
-import com.playlistrx.app.ui.theme.WeightOverdose
+import com.playlistrx.app.ui.theme.WeightZero
 import com.playlistrx.app.updater.RemoteVersionInfo
 import com.playlistrx.app.updater.UpdateCheckResult
 import kotlin.math.roundToInt
@@ -91,6 +94,7 @@ fun SettingsScreen(
     onLogout: () -> Unit
 ) {
     var showSourcePicker by remember { mutableStateOf(false) }
+    var showNamesSection by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importDraft by remember { mutableStateOf("") }
@@ -98,6 +102,14 @@ fun SettingsScreen(
     val clipboard = LocalClipboardManager.current
     val g = settings.global
     val u = settings.updates
+
+    val strictnessLabel = when {
+        g.weightModifier <= 0.05f -> "Off"
+        g.weightModifier < 0.8f -> "Gentle"
+        g.weightModifier <= 1.2f -> "Balanced"
+        g.weightModifier <= 1.8f -> "Strict"
+        else -> "Aggressive"
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -108,98 +120,88 @@ fun SettingsScreen(
     ) {
         item {
             Column {
-                Text("Global Settings", style = MaterialTheme.typography.headlineMedium)
+                Text("Settings", style = MaterialTheme.typography.headlineMedium)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Default rules for all 3 [RX] playlists. Individual playlists can override these.",
-                    style = MaterialTheme.typography.bodySmall
+                    "Default rules for all 3 [RX] playlists. You can override any rule inside an individual playlist.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
                 )
             }
         }
 
-        // Source Playlists
+        // 1. Where Your Music Comes From
         item {
             RxCard {
-                RxSectionHeader("Source Playlists", "Read-only inputs shuffled into [RX] Master")
+                RxSectionHeader(
+                    "1. Where Your Music Comes From",
+                    "PlaylistRX only reads these playlists — it never edits them"
+                )
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     g.playlistsToInclude.forEach { name ->
-                        RxBadgePill(name, fg = RxCream, bg = RxSurfaceElevated)
+                        RxBadgeTag(name, fg = RxInk, bg = RxSurfaceElevated)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
                 RxSecondaryButton(
-                    text = "Pick Spotify Source Playlists",
+                    text = "Pick Source Playlists",
                     onClick = {
                         onLoadPlaylists()
                         showSourcePicker = true
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-
-        // Global Filtering & Rules
-        item {
-            RxCard {
-                RxSectionHeader("Global Filtering & Behavior")
-                Spacer(Modifier.height(8.dp))
-                RxSliderRow(
-                    title = "Global Weight Modifier",
-                    valueText = "${WeightCalculator.trimNum(g.weightModifier)}×",
-                    value = g.weightModifier,
-                    valueRange = 0f..3f,
-                    onValueChange = { v ->
-                        onUpdateSettings { it.copy(global = it.global.copy(weightModifier = WeightCalculator.roundTenth(v))) }
-                    }
-                )
                 RxDivider()
                 RxToggleRow(
-                    title = "Artist I Hear Too Much",
-                    subtitle = "Penalize all songs by artists with 3+ or 6+ tracks in Too Much.",
-                    checked = g.artistIHearTooMuchEnabled,
-                    onCheckedChange = { c ->
-                        onUpdateSettings { it.copy(global = it.global.copy(artistIHearTooMuchEnabled = c)) }
-                    }
-                )
-                RxToggleRow(
-                    title = "Artist Auto-Blacklist",
-                    subtitle = "Block artists reaching the blacklist threshold (${g.weighting.artistBlacklistMinSongs}+ songs).",
-                    checked = g.artistBlacklistEnabled,
-                    onCheckedChange = { c ->
-                        onUpdateSettings { it.copy(global = it.global.copy(artistBlacklistEnabled = c)) }
-                    }
-                )
-                RxToggleRow(
-                    title = "Deduplicate by Title & Artist",
+                    title = "Remove Duplicate Songs",
+                    subtitle = "If the same song appears in multiple source playlists, count it only once.",
                     checked = g.deduplicateByTitleAndArtist,
                     onCheckedChange = { c ->
                         onUpdateSettings { it.copy(global = it.global.copy(deduplicateByTitleAndArtist = c)) }
                     }
                 )
-                RxToggleRow(
-                    title = "Auto-Assign Cute Playlist Icons",
-                    subtitle = "Upload the 3 handmade Pharmacy Rx covers to Spotify on each refill.",
-                    checked = g.assignPlaylistCovers,
-                    onCheckedChange = { c ->
-                        onUpdateSettings { it.copy(global = it.global.copy(assignPlaylistCovers = c)) }
+            }
+        }
+
+        // 2. How Strictly Overplayed Songs Are Filtered
+        item {
+            RxCard {
+                RxSectionHeader(
+                    "2. How Strictly Songs Are Filtered",
+                    "Controls how aggressively overplayed tracks are lowered in odds"
+                )
+                Spacer(Modifier.height(8.dp))
+                RxSliderRow(
+                    title = "Overall Strictness",
+                    valueText = "${WeightCalculator.trimNum(g.weightModifier)}× · $strictnessLabel",
+                    value = g.weightModifier,
+                    valueRange = 0f..3f,
+                    subtitle = "Multiplies every penalty in the Weight tab. Higher = fewer songs you hear too often.",
+                    onValueChange = { v ->
+                        onUpdateSettings { it.copy(global = it.global.copy(weightModifier = WeightCalculator.roundTenth(v))) }
                     }
                 )
                 RxDivider()
                 RxSliderRow(
-                    title = "Top Tracks History Count",
-                    valueText = "${g.topTracksCount}",
+                    title = "Most-Played Songs Checked",
+                    valueText = "Top ${g.topTracksCount}",
                     value = g.topTracksCount.toFloat(),
                     valueRange = 0f..300f,
+                    subtitle = "Checks your top N Spotify tracks and lowers their weight automatically (set 0 to turn off).",
                     onValueChange = { v ->
                         val snapped = (v / 25f).roundToInt() * 25
                         onUpdateSettings { it.copy(global = it.global.copy(topTracksCount = snapped)) }
                     }
                 )
-                Text("Top Tracks Time Range", style = MaterialTheme.typography.titleSmall)
+                Text("Listening History Window", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Which timeframe Spotify uses to determine your most-played tracks.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Spacer(Modifier.height(6.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -209,9 +211,9 @@ fun SettingsScreen(
                         val active = g.topTracksTimeRange == range
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (active) RxRedWash else RxCanvas)
-                                .border(1.dp, if (active) RxRedBright else RxBorder, CircleShape)
+                                .border(1.dp, if (active) RxRed else RxBorder, RoundedCornerShape(6.dp))
                                 .clickable {
                                     onUpdateSettings { it.copy(global = it.global.copy(topTracksTimeRange = range)) }
                                 }
@@ -221,15 +223,43 @@ fun SettingsScreen(
                                 text = range.label,
                                 fontFamily = RxMonoFont,
                                 fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                                 color = if (active) RxRedBright else RxTextSecondary
                             )
                         }
                     }
                 }
+            }
+        }
+
+        // 3. Artist Filtering
+        item {
+            RxCard {
+                RxSectionHeader(
+                    "3. Artist Filtering",
+                    "Automatically slow down or hide artists you hear too often"
+                )
+                Spacer(Modifier.height(6.dp))
+                RxToggleRow(
+                    title = "Lower Weight for Overplayed Artists",
+                    subtitle = "When an artist has ${g.weighting.artistTooMuchTier1MinSongs}+ songs in Too Much, ALL of their songs get lower odds.",
+                    checked = g.artistIHearTooMuchEnabled,
+                    onCheckedChange = { c ->
+                        onUpdateSettings { it.copy(global = it.global.copy(artistIHearTooMuchEnabled = c)) }
+                    }
+                )
+                RxToggleRow(
+                    title = "Auto-Hide Blacklisted Artists",
+                    subtitle = "When an artist hits ${g.weighting.artistBlacklistMinSongs}+ songs in Too Much, skip them in every [RX] playlist.",
+                    checked = g.artistBlacklistEnabled,
+                    onCheckedChange = { c ->
+                        onUpdateSettings { it.copy(global = it.global.copy(artistBlacklistEnabled = c)) }
+                    }
+                )
                 RxDivider()
                 RxEditableChipList(
-                    title = "Global Manual Artist Blacklist",
-                    subtitle = "Artists matching these names are always excluded from RX playlists.",
+                    title = "Manual Artist Blacklist",
+                    subtitle = "Always exclude artists whose name matches any entry below (case-insensitive).",
                     items = g.manualArtistBlacklist,
                     placeholder = "Artist name…",
                     onAdd = { a ->
@@ -243,10 +273,20 @@ fun SettingsScreen(
                         }
                     }
                 )
-                RxDivider()
+            }
+        }
+
+        // 4. Title Filters & Playlist Appearance
+        item {
+            RxCard {
+                RxSectionHeader(
+                    "4. Title Filters & Appearance",
+                    "Skip unwanted versions and customize how your [RX] playlists look"
+                )
+                Spacer(Modifier.height(6.dp))
                 RxEditableChipList(
-                    title = "Global Excluded Title Words",
-                    subtitle = "Default filter for Radio (and optional for Master).",
+                    title = "Skip Titles Containing Words",
+                    subtitle = "Used on [RX] Radio by default (optional on Master). Handy for skipping Live, Commentary, etc.",
                     items = g.excludedWords,
                     placeholder = "Word (e.g. Live)…",
                     onAdd = { w ->
@@ -260,29 +300,53 @@ fun SettingsScreen(
                         }
                     }
                 )
+                RxDivider()
+                RxToggleRow(
+                    title = "Auto-Assign Cover Art",
+                    subtitle = "Uploads the 3 matching parchment playlist covers to Spotify on every run.",
+                    checked = g.assignPlaylistCovers,
+                    onCheckedChange = { c ->
+                        onUpdateSettings { it.copy(global = it.global.copy(assignPlaylistCovers = c)) }
+                    }
+                )
+                RxDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showNamesSection = !showNamesSection }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Custom [RX] Playlist Names", style = MaterialTheme.typography.titleSmall)
+                        Text("Always keep the [RX] prefix for write safety.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        text = if (showNamesSection) "HIDE" else "EDIT",
+                        fontFamily = RxMonoFont,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RxRedBright
+                    )
+                }
+                AnimatedVisibility(visible = showNamesSection) {
+                    Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RxTextField("Master Playlist Name", g.masterPlaylistName) { v ->
+                            onUpdateSettings { it.copy(global = it.global.copy(masterPlaylistName = v)) }
+                        }
+                        RxTextField("Radio Playlist Name", g.radioPlaylistName) { v ->
+                            onUpdateSettings { it.copy(global = it.global.copy(radioPlaylistName = v)) }
+                        }
+                        RxTextField("Too Much Playlist Name", g.tooMuchPlaylistName) { v ->
+                            onUpdateSettings { it.copy(global = it.global.copy(tooMuchPlaylistName = v)) }
+                        }
+                    }
+                }
             }
         }
 
-        // Custom [RX] Playlist Names
-        item {
-            RxCard {
-                RxSectionHeader("Managed Playlist Names", "Always prefixed with [RX] for write safety")
-                Spacer(Modifier.height(8.dp))
-                RxTextField("Master Playlist Name", g.masterPlaylistName) { v ->
-                    onUpdateSettings { it.copy(global = it.global.copy(masterPlaylistName = v)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                RxTextField("Radio Playlist Name", g.radioPlaylistName) { v ->
-                    onUpdateSettings { it.copy(global = it.global.copy(radioPlaylistName = v)) }
-                }
-                Spacer(Modifier.height(8.dp))
-                RxTextField("Too Much Playlist Name", g.tooMuchPlaylistName) { v ->
-                    onUpdateSettings { it.copy(global = it.global.copy(tooMuchPlaylistName = v)) }
-                }
-            }
-        }
-
-        // GitHub Self-Updater
+        // 5. GitHub Self-Updater
         item {
             RxCard(accentBorder = updateState is UpdateCheckResult.Available) {
                 Row(
@@ -291,12 +355,12 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     RxSectionHeader(
-                        "App Updates (GitHub)",
+                        "5. App Updates (GitHub)",
                         "Current: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         modifier = Modifier.weight(1f)
                     )
                     if (updateState is UpdateCheckResult.UpToDate) {
-                        RxBadgePill("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
+                        RxBadgeTag("UP TO DATE", fg = WeightHealthy, bg = WeightHealthyWash)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -322,7 +386,7 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                RxTextField("Branch", u.branch) { v ->
+                RxTextField("Branch (e.g. main or dev)", u.branch) { v ->
                     onUpdateSettings { it.copy(updates = it.updates.copy(branch = v)) }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -352,7 +416,7 @@ fun SettingsScreen(
                         LinearProgressIndicator(
                             progress = { updateState.progress.coerceIn(0.02f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                            color = RxRedBright,
+                            color = RxRed,
                             trackColor = RxSurfaceElevated
                         )
                     }
@@ -366,7 +430,7 @@ fun SettingsScreen(
                     is UpdateCheckResult.Error -> {
                         Text(
                             text = updateState.message,
-                            style = MaterialTheme.typography.bodySmall.copy(color = WeightOverdose)
+                            style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
                         )
                         Spacer(Modifier.height(8.dp))
                         RxSecondaryButton(
@@ -394,10 +458,10 @@ fun SettingsScreen(
             }
         }
 
-        // Spotify Account & Config Backup
+        // 6. Spotify Account & Config Backup
         item {
             RxCard {
-                RxSectionHeader("Spotify Account & Config")
+                RxSectionHeader("6. Spotify Account & Backup")
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = cache.userProfile?.let { "${it.displayName} (${it.id})" } ?: "Connected",
@@ -413,7 +477,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 RxSecondaryButton(
-                    text = "Re-apply Cute Cover Icons to Spotify",
+                    text = "Re-apply Cover Art to Spotify",
                     onClick = onReapplyCovers,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -437,7 +501,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = "Disconnect Spotify Account",
-                        color = WeightOverdose,
+                        color = WeightZero,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -462,15 +526,15 @@ fun SettingsScreen(
         val exported = remember(settings) { onExportJson() }
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
-            containerColor = RxSurfaceElevated,
-            title = { Text("Export Settings JSON", color = RxCream) },
+            containerColor = RxSurface,
+            title = { Text("Export Settings JSON", color = RxInk) },
             text = {
                 OutlinedTextField(
                     value = exported,
                     onValueChange = {},
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth().height(220.dp),
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = RxMonoFont, color = RxCream)
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = RxMonoFont, color = RxInk)
                 )
             },
             confirmButton = {
@@ -492,15 +556,15 @@ fun SettingsScreen(
     if (showImportDialog) {
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
-            containerColor = RxSurfaceElevated,
-            title = { Text("Import JSON / config.json", color = RxCream) },
+            containerColor = RxSurface,
+            title = { Text("Import JSON / config.json", color = RxInk) },
             text = {
                 OutlinedTextField(
                     value = importDraft,
                     onValueChange = { importDraft = it },
                     placeholder = { Text("Paste PlaylistRX JSON or Python config.json…", color = RxTextMuted, fontSize = 12.sp) },
                     modifier = Modifier.fillMaxWidth().height(220.dp),
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = RxMonoFont, color = RxCream)
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = RxMonoFont, color = RxInk)
                 )
             },
             confirmButton = {
@@ -521,11 +585,11 @@ fun SettingsScreen(
     if (showLogoutConfirm) {
         AlertDialog(
             onDismissRequest = { showLogoutConfirm = false },
-            containerColor = RxSurfaceElevated,
-            title = { Text("Disconnect Spotify?", color = RxCream) },
+            containerColor = RxSurface,
+            title = { Text("Disconnect Spotify?", color = RxInk) },
             text = {
                 Text(
-                    "Your encrypted tokens and cached snapshots will be cleared from this device. Your Spotify playlists will NOT be touched.",
+                    "Your encrypted tokens and cached playlist snapshots will be cleared from this device. Your Spotify playlists will NOT be touched.",
                     color = RxTextSecondary
                 )
             },
@@ -534,7 +598,7 @@ fun SettingsScreen(
                     showLogoutConfirm = false
                     onLogout()
                 }) {
-                    Text("Disconnect", color = WeightOverdose, fontWeight = FontWeight.Bold)
+                    Text("Disconnect", color = WeightZero, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -554,13 +618,13 @@ private fun RxTextField(label: String, value: String, onValueChange: (String) ->
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = RxRedBright,
-            unfocusedBorderColor = RxBorderStrong,
-            focusedTextColor = RxCream,
-            unfocusedTextColor = RxCream,
-            cursorColor = RxRedBright,
+            focusedBorderColor = RxBorderStrong,
+            unfocusedBorderColor = RxBorder,
+            focusedTextColor = RxInk,
+            unfocusedTextColor = RxInk,
+            cursorColor = RxRed,
             focusedContainerColor = RxCanvas,
             unfocusedContainerColor = RxCanvas,
             focusedLabelColor = RxRedBright,

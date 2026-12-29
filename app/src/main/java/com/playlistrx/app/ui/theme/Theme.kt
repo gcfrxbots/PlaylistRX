@@ -3,44 +3,44 @@ package com.playlistrx.app.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
-private val RxDarkColorScheme = darkColorScheme(
+private val RxLightColorScheme = lightColorScheme(
     primary = RxRed,
-    onPrimary = RxCream,
+    onPrimary = RxOnRed,
     primaryContainer = RxRedWash,
     onPrimaryContainer = RxRedBright,
     secondary = RxAmber,
-    onSecondary = RxCanvas,
+    onSecondary = RxOnRed,
     secondaryContainer = WeightModerateWash,
     onSecondaryContainer = RxAmber,
     background = RxCanvas,
-    onBackground = RxCream,
+    onBackground = RxInk,
     surface = RxSurface,
-    onSurface = RxCream,
+    onSurface = RxInk,
     surfaceVariant = RxSurfaceElevated,
     onSurfaceVariant = RxTextSecondary,
     outline = RxBorder,
-    outlineVariant = RxBorderStrong,
+    outlineVariant = RxBorderSubtle,
     error = RxRedBright,
-    onError = RxCream,
+    onError = RxOnRed,
     errorContainer = RxRedWash,
     onErrorContainer = RxRedBright
 )
 
 private val RxShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
 @Composable
 fun PlaylistRxTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = RxDarkColorScheme,
+        colorScheme = RxLightColorScheme,
         typography = RxTypography,
         shapes = RxShapes,
         content = content

@@ -17,7 +17,7 @@ val RxTypography = Typography(
         fontSize = 28.sp,
         lineHeight = 34.sp,
         letterSpacing = (-0.3).sp,
-        color = RxCream
+        color = RxInk
     ),
     headlineMedium = TextStyle(
         fontFamily = RxDisplayFont,
@@ -25,35 +25,35 @@ val RxTypography = Typography(
         fontSize = 22.sp,
         lineHeight = 28.sp,
         letterSpacing = (-0.2).sp,
-        color = RxCream
+        color = RxInk
     ),
     titleLarge = TextStyle(
         fontFamily = RxBodyFont,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
         lineHeight = 24.sp,
-        color = RxCream
+        color = RxInk
     ),
     titleMedium = TextStyle(
         fontFamily = RxBodyFont,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        color = RxCream
+        color = RxInk
     ),
     titleSmall = TextStyle(
         fontFamily = RxBodyFont,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = RxCream
+        color = RxInk
     ),
     bodyLarge = TextStyle(
         fontFamily = RxBodyFont,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 21.sp,
-        color = RxCream
+        color = RxInk
     ),
     bodyMedium = TextStyle(
         fontFamily = RxBodyFont,
@@ -75,7 +75,7 @@ val RxTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 18.sp,
         letterSpacing = 0.1.sp,
-        color = RxCream
+        color = RxInk
     ),
     labelMedium = TextStyle(
         fontFamily = RxMonoFont,

@@ -29,7 +29,7 @@ class RefillWorker(
 
         val startedAt = System.currentTimeMillis()
         try {
-            setForeground(createForegroundInfo("Preparing prescription…", 0))
+            setForeground(createForegroundInfo("Starting playlist update…", 0))
         } catch (_: Exception) {
             // Best-effort foreground promotion on strict OEMs
         }
@@ -50,8 +50,8 @@ class RefillWorker(
                 logs = result.logs
             )
             postCompletionNotification(
-                title = "PlaylistRX Refill Complete",
-                body = "${result.record.masterCount} Master · ${result.record.radioCount} Radio tracks refreshed"
+                title = "PlaylistRX Run Complete",
+                body = "${result.record.masterCount} Master · ${result.record.radioCount} Radio tracks updated"
             )
             RefillScheduler.scheduleNext(applicationContext, settings.schedule)
             Result.success()
@@ -64,9 +64,9 @@ class RefillWorker(
                 success = false,
                 errorMessage = e.message ?: "Unknown error"
             )
-            app.cacheRepository.saveFailedRun(failRecord, listOf("Scheduled refill failed: ${e.message}"))
+            app.cacheRepository.saveFailedRun(failRecord, listOf("Scheduled run failed: ${e.message}"))
             postCompletionNotification(
-                title = "PlaylistRX Refill Failed",
+                title = "PlaylistRX Run Failed",
                 body = e.message ?: "Tap to inspect logs and reconnect Spotify."
             )
             RefillScheduler.scheduleNext(applicationContext, settings.schedule)
@@ -77,7 +77,7 @@ class RefillWorker(
     private fun createForegroundInfo(text: String, progressPercent: Int): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_stat_rx)
-            .setContentTitle("PlaylistRX is dispensing…")
+            .setContentTitle("PlaylistRX is updating playlists…")
             .setContentText(text)
             .setProgress(100, progressPercent, progressPercent == 0)
             .setOngoing(true)

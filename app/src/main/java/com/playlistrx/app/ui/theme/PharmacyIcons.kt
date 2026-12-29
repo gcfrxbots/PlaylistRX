@@ -12,15 +12,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Hand-inked pharmacy-inspired vector icons drawn with organic rounded strokes.
- * Intentionally avoids generic stock Material icons so the app feels handcrafted.
+ * Playful hand-inked notebook & music icons drawn with organic rounded strokes.
+ * Zero pill or medical imagery — keeps PlaylistRX fun and unmistakable as a music app.
  */
-object PharmacyIcons {
+object RxIcons {
 
     @Composable
     fun RxMonogram(
@@ -35,7 +34,6 @@ object PharmacyIcons {
             val h = this.size.height
             val stroke = Stroke(width = w * 0.105f, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-            // Optical centering matching adaptive launcher icon
             val ox = -w * 0.01f
             val oy = -h * 0.02f
 
@@ -48,7 +46,7 @@ object PharmacyIcons {
                 cap = StrokeCap.Round
             )
 
-            // 2. R diagonal leg (core Pharmacy Rx red, middle layer)
+            // 2. R diagonal leg (core Rx red, middle layer)
             drawLine(
                 color = rLegColor,
                 start = Offset(w * 0.43f + ox, h * 0.48f + oy),
@@ -57,7 +55,7 @@ object PharmacyIcons {
                 cap = StrokeCap.Round
             )
 
-            // 3. P stem + rounded bowl (slightly lighter Pharmacy red, top layer)
+            // 3. P stem + rounded bowl (slightly lighter red, top layer)
             val pPath = Path().apply {
                 moveTo(w * 0.24f + ox, h * 0.72f + oy)
                 lineTo(w * 0.24f + ox, h * 0.20f + oy)
@@ -74,86 +72,74 @@ object PharmacyIcons {
     }
 
     @Composable
-    fun PillBottle(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    fun NotebookHome(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
             val sw = w * 0.085f
             val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-            // Cap
             drawRoundRect(
                 color = color,
-                topLeft = Offset(w * 0.24f, h * 0.12f),
-                size = Size(w * 0.52f, h * 0.16f),
-                cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                topLeft = Offset(w * 0.20f, h * 0.14f),
+                size = Size(w * 0.60f, h * 0.72f),
+                cornerRadius = CornerRadius(w * 0.09f, w * 0.09f),
                 style = stroke
             )
-            // Bottle body
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(w * 0.21f, h * 0.28f),
-                size = Size(w * 0.58f, h * 0.60f),
-                cornerRadius = CornerRadius(w * 0.10f, w * 0.10f),
-                style = stroke
-            )
-            // Little pharmacy cross on label
-            val cx = w * 0.50f
-            val cy = h * 0.59f
-            drawLine(color, Offset(cx - w * 0.10f, cy), Offset(cx + w * 0.10f, cy), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(color, Offset(cx, cy - w * 0.10f), Offset(cx, cy + w * 0.10f), strokeWidth = sw, cap = StrokeCap.Round)
+            // Three little notepad lines
+            drawLine(color, Offset(w * 0.34f, h * 0.36f), Offset(w * 0.66f, h * 0.36f), sw * 0.9f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.34f, h * 0.52f), Offset(w * 0.66f, h * 0.52f), sw * 0.9f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.34f, h * 0.68f), Offset(w * 0.54f, h * 0.68f), sw * 0.9f, StrokeCap.Round)
         }
     }
 
     @Composable
-    fun CapsulePill(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, filledHalf: Boolean = false) {
+    fun WeightScale(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
             val sw = w * 0.085f
             val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-            rotate(-38f) {
-                val left = w * 0.16f
-                val top = h * 0.34f
-                val rectW = w * 0.68f
-                val rectH = h * 0.32f
-                val cr = CornerRadius(rectH / 2f, rectH / 2f)
-                if (filledHalf) {
-                    drawRoundRect(
-                        color = color.copy(alpha = 0.25f),
-                        topLeft = Offset(left, top),
-                        size = Size(rectW * 0.5f, rectH),
-                        cornerRadius = cr
-                    )
-                }
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(left, top),
-                    size = Size(rectW, rectH),
-                    cornerRadius = cr,
-                    style = stroke
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(w * 0.50f, top),
-                    end = Offset(w * 0.50f, top + rectH),
-                    strokeWidth = sw,
-                    cap = StrokeCap.Round
-                )
-            }
+            // Center stand & base
+            drawLine(color, Offset(w * 0.50f, h * 0.20f), Offset(w * 0.50f, h * 0.82f), sw, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.30f, h * 0.82f), Offset(w * 0.70f, h * 0.82f), sw, StrokeCap.Round)
+            // Slightly tilted playful balance beam
+            drawLine(color, Offset(w * 0.18f, h * 0.34f), Offset(w * 0.82f, h * 0.26f), sw, StrokeCap.Round)
+            // Left pan strings & dish
+            drawLine(color, Offset(w * 0.22f, h * 0.34f), Offset(w * 0.14f, h * 0.56f), sw * 0.75f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.22f, h * 0.34f), Offset(w * 0.30f, h * 0.56f), sw * 0.75f, StrokeCap.Round)
+            drawArc(
+                color = color,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(w * 0.10f, h * 0.50f),
+                size = Size(w * 0.24f, h * 0.16f),
+                style = stroke
+            )
+            // Right pan strings & dish
+            drawLine(color, Offset(w * 0.78f, h * 0.26f), Offset(w * 0.70f, h * 0.48f), sw * 0.75f, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.78f, h * 0.26f), Offset(w * 0.86f, h * 0.48f), sw * 0.75f, StrokeCap.Round)
+            drawArc(
+                color = color,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(w * 0.66f, h * 0.42f),
+                size = Size(w * 0.24f, h * 0.16f),
+                style = stroke
+            )
         }
     }
 
     @Composable
-    fun RefillClock(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    fun FrequencyClock(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
             val sw = w * 0.085f
             val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-            // Slightly open circular arc (refill arrow feel)
             drawArc(
                 color = color,
                 startAngle = -55f,
@@ -163,26 +149,23 @@ object PharmacyIcons {
                 size = Size(w * 0.66f, h * 0.66f),
                 style = stroke
             )
-            // Arrow head
             val arrow = Path().apply {
                 moveTo(w * 0.62f, h * 0.11f)
                 lineTo(w * 0.72f, h * 0.24f)
                 lineTo(w * 0.56f, h * 0.26f)
             }
             drawPath(arrow, color = color, style = stroke)
-            // Clock hands (pointing near 3:00!)
             drawLine(color, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.31f), sw, StrokeCap.Round)
             drawLine(color, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.66f, h * 0.50f), sw, StrokeCap.Round)
         }
     }
 
     @Composable
-    fun ApothecaryDial(color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+    fun MixerSliders(color: Color, modifier: Modifier = Modifier, size: Dp = 22.dp) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
             val sw = w * 0.085f
-            // 3 tactile slider lines like a pharmacy mixing board
             val rows = listOf(0.28f to 0.36f, 0.50f to 0.66f, 0.72f to 0.44f)
             for ((yFrac, knobX) in rows) {
                 val y = h * yFrac
@@ -194,13 +177,18 @@ object PharmacyIcons {
     }
 
     @Composable
-    fun CrossBadge(color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    fun MusicNote(color: Color, modifier: Modifier = Modifier, size: Dp = 18.dp) {
         Canvas(modifier = modifier.size(size)) {
             val w = this.size.width
             val h = this.size.height
-            val sw = w * 0.22f
-            drawLine(color, Offset(w * 0.50f, h * 0.18f), Offset(w * 0.50f, h * 0.82f), sw, StrokeCap.Round)
-            drawLine(color, Offset(w * 0.18f, h * 0.50f), Offset(w * 0.82f, h * 0.50f), sw, StrokeCap.Round)
+            val sw = w * 0.11f
+            drawCircle(color = color, radius = w * 0.14f, center = Offset(w * 0.36f, h * 0.72f))
+            drawLine(color, Offset(w * 0.48f, h * 0.72f), Offset(w * 0.48f, h * 0.22f), sw, StrokeCap.Round)
+            val flag = Path().apply {
+                moveTo(w * 0.48f, h * 0.22f)
+                cubicTo(w * 0.72f, h * 0.26f, w * 0.76f, h * 0.42f, w * 0.68f, h * 0.50f)
+            }
+            drawPath(flag, color = color, style = Stroke(sw, cap = StrokeCap.Round))
         }
     }
 

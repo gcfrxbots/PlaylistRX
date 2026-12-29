@@ -78,7 +78,7 @@ class PlaylistProcessor(
         val tooMuchName = settings.global.playlistNameFor(ManagedPlaylistRole.TOO_MUCH)
 
         return try {
-            update("Connecting", "Checking Spotify profile…", 0.04f, "Starting PlaylistRX refill ($trigger)")
+            update("Connecting", "Checking Spotify profile…", 0.04f, "Starting PlaylistRX run ($trigger)")
             val user = gateway.getCurrentUser()
             val guard = ManagedPlaylistGuard(user.id)
 
@@ -469,7 +469,7 @@ class PlaylistProcessor(
                 warnings = warnings
             )
 
-            log("Refill complete in ${(nowMs - startedAt) / 1000}s · ${gateway.apiCallCount} API calls")
+            log("Run complete in ${(nowMs - startedAt) / 1000}s · ${gateway.apiCallCount} API calls")
             _progress.value = ProcessingProgress(
                 isRunning = false,
                 stage = "Complete",
@@ -544,7 +544,7 @@ class PlaylistProcessor(
                 role = ManagedPlaylistRole.MASTER,
                 playlistId = masterId,
                 name = masterName,
-                description = if (masterId != null) "Synced from Spotify" else "Not created yet — tap Dispense Now",
+                description = if (masterId != null) "Synced from Spotify" else "Not created yet — tap Run Now",
                 trackIds = masterTracks,
                 trackInfo = trackInfo,
                 topPositions = topPositions,
@@ -560,7 +560,7 @@ class PlaylistProcessor(
                 role = ManagedPlaylistRole.RADIO,
                 playlistId = radioId,
                 name = radioName,
-                description = if (radioId != null) "Synced from Spotify" else "Not created yet — tap Dispense Now",
+                description = if (radioId != null) "Synced from Spotify" else "Not created yet — tap Run Now",
                 trackIds = radioTracks,
                 trackInfo = trackInfo,
                 topPositions = topPositions,
@@ -576,7 +576,7 @@ class PlaylistProcessor(
                 role = ManagedPlaylistRole.TOO_MUCH,
                 playlistId = tooMuchId,
                 name = tooMuchName,
-                description = if (tooMuchId != null) "Read-only — add songs here in Spotify" else "Not created yet — tap Dispense Now",
+                description = if (tooMuchId != null) "Read-only — add songs here in Spotify" else "Not created yet — tap Run Now",
                 trackIds = tooMuchTracks,
                 trackInfo = trackInfo,
                 topPositions = topPositions,

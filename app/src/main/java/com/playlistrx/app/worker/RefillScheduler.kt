@@ -79,7 +79,7 @@ object RefillScheduler {
         settings: ScheduleSettings,
         now: ZonedDateTime = ZonedDateTime.now()
     ): String {
-        if (!settings.enabled) return "Auto-refill paused"
+        if (!settings.enabled) return "Auto-run paused"
         val next = computeNextRunTime(settings, now)
         val sameDay = next.toLocalDate() == now.toLocalDate()
         val tomorrow = next.toLocalDate() == now.toLocalDate().plusDays(1)

@@ -41,18 +41,19 @@ import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistSnapshot
 import com.playlistrx.app.domain.ProcessingProgress
 import com.playlistrx.app.domain.WeightCalculator
-import com.playlistrx.app.ui.components.RxBadgePill
+import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.coverDrawableRes
 import com.playlistrx.app.ui.components.formatRelativeTime
 import com.playlistrx.app.ui.components.weightColors
-import com.playlistrx.app.ui.theme.PharmacyIcons
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxIcons
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxOnRed
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -70,7 +71,7 @@ fun HomeScreen(
     processing: ProcessingProgress,
     isSyncing: Boolean,
     updateState: UpdateCheckResult,
-    onDispenseNow: () -> Unit,
+    onRunNow: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenPlaylist: (ManagedPlaylistRole) -> Unit,
     onOpenUpdates: () -> Unit
@@ -96,12 +97,12 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(RxCanvas)
-                            .border(1.dp, RxRed.copy(alpha = 0.45f), RoundedCornerShape(11.dp)),
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(RxSurface)
+                            .border(1.dp, RxBorder, RoundedCornerShape(8.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        PharmacyIcons.RxMonogram(size = 26.dp)
+                        RxIcons.RxMonogram(size = 26.dp)
                     }
                     Column {
                         Text(
@@ -109,16 +110,16 @@ fun HomeScreen(
                             style = MaterialTheme.typography.headlineMedium.copy(fontSize = 21.sp)
                         )
                         Text(
-                            text = "Daily Music Prescription",
+                            text = "Smart Spotify Shuffler",
                             style = MaterialTheme.typography.labelSmall.copy(color = RxTextMuted)
                         )
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(RxSurface)
-                        .border(1.dp, RxBorder, CircleShape)
+                        .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                         .clickable(enabled = !isSyncing && !processing.isRunning) { onSyncNow() }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
@@ -126,8 +127,8 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PharmacyIcons.RefreshArc(
-                            color = if (isSyncing) RxRedBright else RxTextSecondary,
+                        RxIcons.RefreshArc(
+                            color = if (isSyncing) RxRedBright else RxInk,
                             size = 15.dp
                         )
                         Text(
@@ -135,7 +136,7 @@ fun HomeScreen(
                             fontFamily = RxMonoFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isSyncing) RxRedBright else RxCream
+                            color = if (isSyncing) RxRedBright else RxInk
                         )
                     }
                 }
@@ -149,9 +150,9 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onOpenUpdates() },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = RxRedWash,
-                    border = BorderStroke(1.dp, RxRed.copy(alpha = 0.6f))
+                    border = BorderStroke(1.dp, RxRed)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -161,7 +162,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Update Available · v${updateState.remote.versionName}",
-                                style = MaterialTheme.typography.titleSmall.copy(color = RxCream)
+                                style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = updateState.remote.releaseNotes.ifBlank { "Tap to download from GitHub" },
@@ -171,13 +172,13 @@ fun HomeScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        RxBadgePill("INSTALL", fg = RxCream, bg = RxRed)
+                        RxBadgeTag("INSTALL", fg = RxOnRed, bg = RxRed)
                     }
                 }
             }
         }
 
-        // Cute Prescription Label Strip Card
+        // Notepad summary card with Run Now button
         item {
             RxCard(accentBorder = true) {
                 Row(
@@ -186,7 +187,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "℞  PATIENT PRESCRIPTION",
+                        text = "℞  PLAYLIST PAD",
                         fontFamily = RxMonoFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -194,7 +195,7 @@ fun HomeScreen(
                         color = RxRedBright
                     )
                     Text(
-                        text = "NO. ${cache.runHistory.size.coerceAtLeast(1).toString().padStart(4, '0')}",
+                        text = "RUN #${cache.runHistory.size.coerceAtLeast(1).toString().padStart(3, '0')}",
                         fontFamily = RxMonoFont,
                         fontSize = 10.sp,
                         color = RxTextMuted
@@ -203,50 +204,44 @@ fun HomeScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = cache.userProfile?.displayName ?: "Connected Spotify Listener",
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        val lastRun = cache.runHistory.firstOrNull { it.success }?.completedAtEpochMs
-                            ?: cache.lastSyncEpochMs
-                        Text(
-                            text = "Last dispensed: ${formatRelativeTime(lastRun)}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
+                Column {
+                    Text(
+                        text = cache.userProfile?.displayName ?: "Connected Spotify Account",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val lastRun = cache.runHistory.firstOrNull { it.success }?.completedAtEpochMs
+                        ?: cache.lastSyncEpochMs
+                    Text(
+                        text = "Last run: ${formatRelativeTime(lastRun)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                // Prescription label metric row
+                // Quick status metric box
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(RxCanvas)
-                        .border(1.dp, RxBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RxLabelMeta(
-                        label = "NEXT REFILL",
+                    PadMetric(
+                        label = "NEXT RUN",
                         value = RefillScheduler.formatNextRunLabel(settings.schedule)
                     )
-                    RxLabelMeta(
-                        label = "MODIFIER",
+                    PadMetric(
+                        label = "STRICTNESS",
                         value = "${WeightCalculator.trimNum(settings.global.weightModifier)}×"
                     )
-                    RxLabelMeta(
+                    PadMetric(
                         label = "SOURCES",
                         value = "${settings.resolveFor(ManagedPlaylistRole.MASTER).playlistsToInclude.size} lists"
                     )
@@ -255,7 +250,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(14.dp))
 
                 AnimatedVisibility(visible = processing.isRunning) {
-                    Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -268,7 +263,7 @@ fun HomeScreen(
                                 text = "${(processing.percent * 100).toInt()}%",
                                 fontFamily = RxMonoFont,
                                 fontSize = 12.sp,
-                                color = RxCream
+                                color = RxInk
                             )
                         }
                         Spacer(Modifier.height(4.dp))
@@ -285,15 +280,15 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(CircleShape),
-                            color = RxRedBright,
+                            color = RxRed,
                             trackColor = RxSurfaceElevated
                         )
                     }
                 }
 
                 RxPrimaryButton(
-                    text = if (processing.isRunning) "Dispensing Prescription…" else "Dispense Now",
-                    onClick = onDispenseNow,
+                    text = if (processing.isRunning) "Running PlaylistRX…" else "Run Now",
+                    onClick = onRunNow,
                     enabled = !processing.isRunning,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -303,12 +298,11 @@ fun HomeScreen(
         // Section Header for the 3 generated playlists
         item {
             RxSectionHeader(
-                title = "Your Prescribed Playlists",
-                subtitle = "Tap any playlist to view songs, weights, and per-playlist overrides"
+                title = "Your [RX] Playlists",
+                subtitle = "Tap any playlist to view songs, weights, and playlist-specific settings"
             )
         }
 
-        // The 3 PlaylistRX playlists
         val roles = listOf(
             ManagedPlaylistRole.MASTER,
             ManagedPlaylistRole.RADIO,
@@ -317,7 +311,7 @@ fun HomeScreen(
         items(roles.size) { idx ->
             val role = roles[idx]
             val snapshot = cache.snapshotFor(role)
-            PlaylistPrescriptionCard(
+            PlaylistNotepadCard(
                 role = role,
                 settings = settings,
                 snapshot = snapshot,
@@ -325,7 +319,6 @@ fun HomeScreen(
             )
         }
 
-        // Subtle safety footer
         item {
             Row(
                 modifier = Modifier
@@ -334,7 +327,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PharmacyIcons.CrossBadge(color = RxTextMuted, size = 11.dp)
+                RxIcons.MusicNote(color = RxTextMuted, size = 12.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "Source playlists & Too Much tracks are strictly read-only",
@@ -346,7 +339,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun RxLabelMeta(label: String, value: String) {
+private fun PadMetric(label: String, value: String) {
     Column {
         Text(
             text = label,
@@ -361,13 +354,13 @@ private fun RxLabelMeta(label: String, value: String) {
             fontFamily = RxMonoFont,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = RxCream
+            color = RxInk
         )
     }
 }
 
 @Composable
-private fun PlaylistPrescriptionCard(
+private fun PlaylistNotepadCard(
     role: ManagedPlaylistRole,
     settings: AppSettings,
     snapshot: PlaylistSnapshot?,
@@ -385,16 +378,16 @@ private fun PlaylistPrescriptionCard(
     val summaryLine = when (role) {
         ManagedPlaylistRole.MASTER -> buildString {
             append("${settings.master.masterSongsLimit} cap")
-            if (settings.master.includeRadioInMaster) append(" · Radio mixed")
-            append(" · ${WeightCalculator.trimNum(effective.weightModifier)}× mod")
+            if (settings.master.includeRadioInMaster) append(" · + Radio")
+            append(" · ${WeightCalculator.trimNum(effective.weightModifier)}× strict")
         }
         ManagedPlaylistRole.RADIO -> buildString {
             append("${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}")
-            if (settings.radio.includeDiscoverWeeklyInRadio) append(" · DW")
+            if (settings.radio.includeDiscoverWeeklyInRadio) append(" · + DW")
         }
         ManagedPlaylistRole.TOO_MUCH -> {
             val blCount = snapshot?.artistFatigue?.count { it.isBlacklisted } ?: 0
-            "Read-only input · $blCount blacklisted artists"
+            "Read-only input · $blCount hidden artists"
         }
     }
 
@@ -406,7 +399,7 @@ private fun PlaylistPrescriptionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         color = RxSurface,
         border = BorderStroke(1.dp, RxBorder)
     ) {
@@ -416,12 +409,12 @@ private fun PlaylistPrescriptionCard(
         ) {
             Image(
                 painter = painterResource(role.coverDrawableRes()),
-                contentDescription = "$playlistName handmade cover",
+                contentDescription = "$playlistName cover art",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, RxBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -437,7 +430,7 @@ private fun PlaylistPrescriptionCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (overridesCount > 0) {
-                        RxBadgePill("$overridesCount OVR", fg = RxRedBright, bg = RxRedWash)
+                        RxBadgeTag("$overridesCount OVR", fg = RxRedBright, bg = RxRedWash)
                     }
                 }
                 Spacer(Modifier.height(3.dp))
@@ -452,13 +445,13 @@ private fun PlaylistPrescriptionCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RxBadgePill(
+                    RxBadgeTag(
                         text = "$trackCount SONGS",
-                        fg = RxCream,
+                        fg = RxInk,
                         bg = RxSurfaceElevated
                     )
                     if (trackCount > 0) {
-                        RxBadgePill(
+                        RxBadgeTag(
                             text = "AVG ${WeightCalculator.trimNum(avgWeight)}",
                             fg = wFg,
                             bg = wBg
@@ -467,7 +460,7 @@ private fun PlaylistPrescriptionCard(
                 }
             }
             Spacer(Modifier.width(6.dp))
-            PharmacyIcons.ChevronRight(color = RxTextMuted, size = 18.dp)
+            RxIcons.ChevronRight(color = RxTextMuted, size = 18.dp)
         }
     }
 }

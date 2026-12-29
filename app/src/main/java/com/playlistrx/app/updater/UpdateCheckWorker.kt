@@ -77,7 +77,7 @@ class UpdateCheckWorker(
                 .setSmallIcon(R.drawable.ic_stat_rx)
                 .setContentTitle("PlaylistRX v${result.remote.versionName} Available")
                 .setContentText(
-                    result.remote.releaseNotes.ifBlank { "Tap to download and install the latest prescription." }
+                    result.remote.releaseNotes.ifBlank { "Tap to download and install the latest PlaylistRX update." }
                 )
                 .setAutoCancel(true)
                 .setContentIntent(pi)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -48,15 +47,16 @@ import com.playlistrx.app.R
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightEvaluation
-import com.playlistrx.app.ui.theme.PharmacyIcons
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
+import com.playlistrx.app.ui.theme.RxBorderSubtle
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxIcons
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxOnRed
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
-import com.playlistrx.app.ui.theme.RxRedTintBorder
 import com.playlistrx.app.ui.theme.RxRedWash
 import com.playlistrx.app.ui.theme.RxSurface
 import com.playlistrx.app.ui.theme.RxSurfaceElevated
@@ -68,8 +68,8 @@ import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
 import com.playlistrx.app.ui.theme.WeightModerate
 import com.playlistrx.app.ui.theme.WeightModerateWash
-import com.playlistrx.app.ui.theme.WeightOverdose
-import com.playlistrx.app.ui.theme.WeightOverdoseWash
+import com.playlistrx.app.ui.theme.WeightZero
+import com.playlistrx.app.ui.theme.WeightZeroWash
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,7 +81,7 @@ fun ManagedPlaylistRole.coverDrawableRes(): Int = when (this) {
 }
 
 fun weightColors(weight: Float, isBlacklisted: Boolean): Pair<Color, Color> = when {
-    isBlacklisted || weight <= 0f -> WeightOverdose to WeightOverdoseWash
+    isBlacklisted || weight <= 0f -> WeightZero to WeightZeroWash
     weight < 4f -> WeightFatigue to WeightFatigueWash
     weight < 8f -> WeightModerate to WeightModerateWash
     else -> WeightHealthy to WeightHealthyWash
@@ -95,11 +95,21 @@ fun RxCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         color = RxSurface,
-        border = BorderStroke(1.dp, if (accentBorder) RxRedTintBorder else RxBorder)
+        border = BorderStroke(1.dp, RxBorder)
     ) {
-        Column(modifier = Modifier.padding(16.dp), content = content)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (accentBorder) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(RxRed)
+                )
+            }
+            Column(modifier = Modifier.padding(16.dp), content = content)
+        }
     }
 }
 
@@ -120,7 +130,7 @@ fun RxSectionHeader(
                 text = title.uppercase(Locale.US),
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = RxRedBright,
-                    letterSpacing = 1.2.sp,
+                    letterSpacing = 1.1.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
@@ -134,7 +144,7 @@ fun RxSectionHeader(
 }
 
 @Composable
-fun WeightCapsuleBadge(
+fun WeightBadge(
     evaluation: WeightEvaluation,
     modifier: Modifier = Modifier
 ) {
@@ -142,10 +152,10 @@ fun WeightCapsuleBadge(
     val label = if (evaluation.isBlacklisted) "BLK" else WeightCalculator.trimNum(evaluation.finalWeight)
     Row(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(6.dp))
             .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.45f), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .border(1.dp, fg.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -166,7 +176,7 @@ fun WeightCapsuleBadge(
 }
 
 @Composable
-fun RxBadgePill(
+fun RxBadgeTag(
     text: String,
     modifier: Modifier = Modifier,
     fg: Color = RxRedBright,
@@ -174,10 +184,10 @@ fun RxBadgePill(
 ) {
     Box(
         modifier = modifier
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(5.dp))
             .background(bg)
-            .border(1.dp, fg.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .border(1.dp, fg.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
@@ -201,15 +211,15 @@ fun RxPrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(48.dp),
-        shape = CircleShape,
+        shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = RxRed,
-            contentColor = RxCream,
+            contentColor = RxOnRed,
             disabledContainerColor = RxSurfaceElevated,
             disabledContentColor = RxTextMuted
         )
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+        Text(text = text, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, color = if (enabled) RxOnRed else RxTextMuted))
     }
 }
 
@@ -224,11 +234,15 @@ fun RxSecondaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(44.dp),
-        shape = CircleShape,
-        border = BorderStroke(1.dp, RxBorderStrong),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = RxCream)
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (enabled) RxBorder else RxBorderSubtle),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = RxCanvas,
+            contentColor = RxInk,
+            disabledContentColor = RxTextMuted
+        )
     ) {
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        Text(text = text, style = MaterialTheme.typography.labelLarge.copy(color = if (enabled) RxInk else RxTextMuted))
     }
 }
 
@@ -252,7 +266,7 @@ fun RxToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    color = if (enabled) RxCream else RxTextMuted
+                    color = if (enabled) RxInk else RxTextMuted
                 )
             )
             if (!subtitle.isNullOrBlank()) {
@@ -265,11 +279,12 @@ fun RxToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = RxCream,
+                checkedThumbColor = RxOnRed,
                 checkedTrackColor = RxRed,
-                uncheckedThumbColor = RxTextSecondary,
+                checkedBorderColor = RxBorderStrong,
+                uncheckedThumbColor = RxInk,
                 uncheckedTrackColor = RxSurfaceElevated,
-                uncheckedBorderColor = RxBorderStrong
+                uncheckedBorderColor = RxBorder
             )
         )
     }
@@ -295,8 +310,9 @@ fun RxSliderRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall.copy(
-                    color = if (enabled) RxCream else RxTextMuted
-                )
+                    color = if (enabled) RxInk else RxTextMuted
+                ),
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
             )
             Text(
                 text = valueText,
@@ -317,9 +333,9 @@ fun RxSliderRow(
             steps = steps,
             enabled = enabled,
             colors = SliderDefaults.colors(
-                thumbColor = RxCream,
-                activeTrackColor = RxRedBright,
-                inactiveTrackColor = RxBorderStrong
+                thumbColor = RxRed,
+                activeTrackColor = RxRed,
+                inactiveTrackColor = RxBorderSubtle
             )
         )
     }
@@ -351,16 +367,16 @@ fun RxEditableChipList(
                 items.forEach { item ->
                     Row(
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(RxSurfaceElevated)
-                            .border(1.dp, RxBorderStrong, CircleShape)
+                            .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
                             .clickable { onRemove(item) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(text = item, style = MaterialTheme.typography.bodySmall.copy(color = RxCream))
-                        PharmacyIcons.CloseX(color = RxTextSecondary, size = 12.dp)
+                        Text(text = item, style = MaterialTheme.typography.bodySmall.copy(color = RxInk))
+                        RxIcons.CloseX(color = RxTextSecondary, size = 12.dp)
                     }
                 }
             }
@@ -378,15 +394,15 @@ fun RxEditableChipList(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = RxRedBright,
-                    unfocusedBorderColor = RxBorderStrong,
-                    focusedTextColor = RxCream,
-                    unfocusedTextColor = RxCream,
-                    cursorColor = RxRedBright,
+                    focusedBorderColor = RxBorderStrong,
+                    unfocusedBorderColor = RxBorder,
+                    focusedTextColor = RxInk,
+                    unfocusedTextColor = RxInk,
+                    cursorColor = RxRed,
                     focusedContainerColor = RxCanvas,
                     unfocusedContainerColor = RxCanvas
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(8.dp)
             )
             RxSecondaryButton(
                 text = "Add",
@@ -408,7 +424,7 @@ fun RxDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 8.dp),
         thickness = 1.dp,
-        color = RxBorder
+        color = RxBorderSubtle
     )
 }
 
@@ -430,13 +446,13 @@ fun OverrideToggleHeader(
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(text = label, style = MaterialTheme.typography.titleSmall)
             Text(
-                text = if (isOverridden) "Custom override active" else "Inherited · $inheritedSummary",
+                text = if (isOverridden) "Custom override active for this playlist" else "Using Global · $inheritedSummary",
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = if (isOverridden) RxRedBright else RxTextMuted
                 )
             )
         }
-        RxBadgePill(
+        RxBadgeTag(
             text = if (isOverridden) "CUSTOM" else "GLOBAL",
             fg = if (isOverridden) RxRedBright else RxTextSecondary,
             bg = if (isOverridden) RxRedWash else RxSurfaceElevated

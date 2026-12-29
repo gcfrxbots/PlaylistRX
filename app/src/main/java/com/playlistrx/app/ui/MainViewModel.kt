@@ -145,7 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     logs = result.logs
                 )
                 _bannerMessage.value =
-                    "Dispensed ${result.record.masterCount} Master · ${result.record.radioCount} Radio tracks"
+                    "Updated ${result.record.masterCount} Master · ${result.record.radioCount} Radio tracks"
             } catch (e: Exception) {
                 val failRecord = RunRecord(
                     id = UUID.randomUUID().toString(),
@@ -156,7 +156,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     errorMessage = e.message ?: "Unknown error"
                 )
                 app.cacheRepository.saveFailedRun(failRecord, processing.value.logs)
-                _bannerMessage.value = "Refill failed: ${e.message}"
+                _bannerMessage.value = "Run failed: ${e.message}"
             }
         }
     }
@@ -220,7 +220,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     app.apiClient.uploadManagedPlaylistCover(id, bytes, guard)
                     applied++
                 }
-                _bannerMessage.value = "Applied cute cover icons to $applied [RX] playlists!"
+                _bannerMessage.value = "Applied custom cover icons to $applied [RX] playlists!"
             } catch (e: Exception) {
                 _bannerMessage.value = "Cover upload failed: ${e.message}"
             }

@@ -2,7 +2,7 @@
   "versionCode": 1,
   "versionName": "1.0.0",
   "apkUrl": "https://github.com/gcfrxbots/PlaylistRX/raw/main/release/PlaylistRX-release.apk",
-  "releaseNotes": "In-depth BYOC Spotify Client ID setup guide and pre-auth GitHub self-updater on the login screen.",
-  "sha256": "652f62f528ced8429063f7b7936b90ecce33571388274f70c14a6ca245aabd86",
-  "publishedAt": "2026-12-29T17:46:12Z"
+  "releaseNotes": "Light parchment notepad theme, notebook-style bottom tabs (Home, Weight, Frequency, Settings), playful non-medical copy/artwork, Run Now button, and clearer impact-driven settings.",
+  "sha256": "34cc2cc355c5e2efb410b2af46dd32e83ec49719ff9d0526db8247153d5444d6",
+  "publishedAt": "2026-12-29T17:59:58Z"
 }

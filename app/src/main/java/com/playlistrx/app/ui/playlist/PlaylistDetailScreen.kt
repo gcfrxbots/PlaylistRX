@@ -63,7 +63,7 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.PlaylistTrackEntry
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.ui.components.OverrideToggleHeader
-import com.playlistrx.app.ui.components.RxBadgePill
+import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
@@ -71,16 +71,17 @@ import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
-import com.playlistrx.app.ui.components.WeightCapsuleBadge
+import com.playlistrx.app.ui.components.WeightBadge
 import com.playlistrx.app.ui.components.coverDrawableRes
 import com.playlistrx.app.ui.components.formatRelativeTime
 import com.playlistrx.app.ui.components.weightColors
-import com.playlistrx.app.ui.theme.PharmacyIcons
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
 import com.playlistrx.app.ui.theme.RxCanvas
-import com.playlistrx.app.ui.theme.RxCream
+import com.playlistrx.app.ui.theme.RxIcons
+import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
+import com.playlistrx.app.ui.theme.RxOnRed
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -90,8 +91,8 @@ import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightModerate
 import com.playlistrx.app.ui.theme.WeightModerateWash
-import com.playlistrx.app.ui.theme.WeightOverdose
-import com.playlistrx.app.ui.theme.WeightOverdoseWash
+import com.playlistrx.app.ui.theme.WeightZero
+import com.playlistrx.app.ui.theme.WeightZeroWash
 import kotlin.math.roundToInt
 
 private enum class TrackSortMode(val label: String) {
@@ -111,10 +112,10 @@ fun PlaylistDetailScreen(
     onBack: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onLoadPlaylists: () -> Unit,
-    onRunPrescription: () -> Unit
+    onRunNow: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Songs, 1 = Settings
+    var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(TrackSortMode.PLAYLIST_ORDER) }
     var selectedEntry by remember { mutableStateOf<PlaylistTrackEntry?>(null) }
@@ -154,7 +155,7 @@ fun PlaylistDetailScreen(
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                PharmacyIcons.BackArrow(color = RxCream, size = 22.dp)
+                RxIcons.BackArrow(color = RxInk, size = 22.dp)
             }
             Spacer(Modifier.width(6.dp))
             Text(
@@ -165,9 +166,9 @@ fun PlaylistDetailScreen(
                 modifier = Modifier.weight(1f)
             )
             snapshot?.playlistId?.let { pid ->
-                RxBadgePill(
+                RxBadgeTag(
                     text = "OPEN",
-                    fg = RxCream,
+                    fg = RxInk,
                     bg = RxSurfaceElevated,
                     modifier = Modifier.clickable {
                         runCatching {
@@ -193,8 +194,8 @@ fun PlaylistDetailScreen(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(84.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, RxBorderStrong, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, RxBorder, RoundedCornerShape(10.dp))
             )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -211,7 +212,7 @@ fun PlaylistDetailScreen(
                 )
                 if (role == ManagedPlaylistRole.TOO_MUCH) {
                     Spacer(Modifier.height(6.dp))
-                    RxBadgePill("READ-ONLY INPUT · EDIT IN SPOTIFY", fg = WeightModerate, bg = WeightModerateWash)
+                    RxBadgeTag("READ-ONLY INPUT · EDIT IN SPOTIFY", fg = WeightModerate, bg = WeightModerateWash)
                 }
             }
         }
@@ -223,18 +224,18 @@ fun PlaylistDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RxSurface)
-                .border(1.dp, RxBorder, RoundedCornerShape(12.dp))
-                .padding(4.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(RxSurfaceElevated)
+                .border(1.dp, RxBorder, RoundedCornerShape(8.dp))
+                .padding(3.dp)
         ) {
             listOf("Songs (${tracks.size})", "Settings & Overrides").forEachIndexed { idx, label ->
                 val active = selectedTab == idx
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (active) RxRed else RxSurface)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (active) RxRed else RxSurfaceElevated)
                         .clickable { selectedTab = idx }
                         .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
@@ -243,7 +244,7 @@ fun PlaylistDetailScreen(
                         text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontSize = 13.sp,
-                            color = if (active) RxCream else RxTextSecondary
+                            color = if (active) RxOnRed else RxTextSecondary
                         )
                     )
                 }
@@ -253,35 +254,32 @@ fun PlaylistDetailScreen(
         Spacer(Modifier.height(10.dp))
 
         if (selectedTab == 0) {
-            // SONGS TAB
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Artist fatigue summary for Songs I Hear Too Much
                 if (role == ManagedPlaylistRole.TOO_MUCH && !snapshot?.artistFatigue.isNullOrEmpty()) {
                     item {
-                        ArtistFatigueCard(snapshot!!.artistFatigue)
+                        OverplayedArtistsCard(snapshot!!.artistFatigue)
                     }
                 }
 
-                // Search + sort bar
                 item {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         placeholder = { Text("Filter songs or artists…", color = RxTextMuted, fontSize = 13.sp) },
-                        leadingIcon = { PharmacyIcons.SearchGlass(color = RxTextMuted, size = 16.dp) },
+                        leadingIcon = { RxIcons.SearchGlass(color = RxTextMuted, size = 16.dp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RxRedBright,
+                            focusedBorderColor = RxBorderStrong,
                             unfocusedBorderColor = RxBorder,
-                            focusedTextColor = RxCream,
-                            unfocusedTextColor = RxCream,
-                            cursorColor = RxRedBright,
+                            focusedTextColor = RxInk,
+                            unfocusedTextColor = RxInk,
+                            cursorColor = RxRed,
                             focusedContainerColor = RxSurface,
                             unfocusedContainerColor = RxSurface
                         )
@@ -292,13 +290,9 @@ fun PlaylistDetailScreen(
                             val selected = sortMode == mode
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(if (selected) RxRedWash else RxSurface)
-                                    .border(
-                                        1.dp,
-                                        if (selected) RxRedBright.copy(alpha = 0.6f) else RxBorder,
-                                        CircleShape
-                                    )
+                                    .border(1.dp, if (selected) RxRed else RxBorder, RoundedCornerShape(6.dp))
                                     .clickable { sortMode = mode }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
@@ -306,6 +300,7 @@ fun PlaylistDetailScreen(
                                     text = mode.label,
                                     fontFamily = RxMonoFont,
                                     fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                     color = if (selected) RxRedBright else RxTextSecondary
                                 )
                             }
@@ -323,7 +318,7 @@ fun PlaylistDetailScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = if (tracks.isEmpty()) {
-                                    "Tap Dispense Now from Home to generate this playlist and calculate every song's weight."
+                                    "Tap Run Now from Home to build this playlist and calculate every song's weight."
                                 } else {
                                     "Try clearing your search filter."
                                 },
@@ -331,7 +326,7 @@ fun PlaylistDetailScreen(
                             )
                             if (tracks.isEmpty()) {
                                 Spacer(Modifier.height(12.dp))
-                                RxSecondaryButton(text = "Dispense Now", onClick = onRunPrescription)
+                                RxSecondaryButton(text = "Run Now", onClick = onRunNow)
                             }
                         }
                     }
@@ -346,7 +341,6 @@ fun PlaylistDetailScreen(
                 }
             }
         } else {
-            // SETTINGS & OVERRIDES TAB
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -356,7 +350,7 @@ fun PlaylistDetailScreen(
                     ManagedPlaylistRole.MASTER -> {
                         item {
                             RxCard {
-                                RxSectionHeader("Master Settings")
+                                RxSectionHeader("Master Settings", "How your main shuffled playlist is built")
                                 Spacer(Modifier.height(10.dp))
                                 RxSliderRow(
                                     title = "Master Songs Cap (before Radio)",
@@ -367,12 +361,12 @@ fun PlaylistDetailScreen(
                                         val snapped = (v / 25f).roundToInt() * 25
                                         onUpdateSettings { it.copy(master = it.master.copy(masterSongsLimit = snapped)) }
                                     },
-                                    subtitle = "Maximum tracks from your playlists before Radio is shuffled in."
+                                    subtitle = "Max songs kept from your own playlists before Radio discoveries are mixed in. Lower = more new music."
                                 )
                                 RxDivider()
                                 RxToggleRow(
-                                    title = "Include Radio in Master",
-                                    subtitle = "Mix newly discovered [RX] Radio songs into [RX] Master.",
+                                    title = "Mix Radio Into Master",
+                                    subtitle = "Blends songs from [RX] Radio into [RX] Master so you hear fresh picks alongside favorites.",
                                     checked = settings.master.includeRadioInMaster,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(master = it.master.copy(includeRadioInMaster = c)) }
@@ -380,15 +374,15 @@ fun PlaylistDetailScreen(
                                 )
                                 RxToggleRow(
                                     title = "Shuffle Final Order",
-                                    subtitle = "Randomize track order before uploading to Spotify.",
+                                    subtitle = "Randomizes the playlist order before saving to Spotify.",
                                     checked = settings.master.shuffleMaster,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(master = it.master.copy(shuffleMaster = c)) }
                                     }
                                 )
                                 RxToggleRow(
-                                    title = "Apply Excluded Title Words",
-                                    subtitle = "Filter out titles containing excluded words (e.g. Live).",
+                                    title = "Skip Excluded Title Words",
+                                    subtitle = "Drops songs with words like Live or Commentary from Master too.",
                                     checked = settings.master.applyExcludedWords,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(master = it.master.copy(applyExcludedWords = c)) }
@@ -431,14 +425,19 @@ fun PlaylistDetailScreen(
                     }
                     ManagedPlaylistRole.RADIO -> {
                         item {
+                            val estSongs = settings.radio.numberOfRadioArtists * settings.radio.radioArtistSongs
                             RxCard {
-                                RxSectionHeader("Radio Settings")
+                                RxSectionHeader(
+                                    "Radio Settings",
+                                    "Estimated pool: ~$estSongs songs before filtering & Discover Weekly"
+                                )
                                 Spacer(Modifier.height(10.dp))
                                 RxSliderRow(
-                                    title = "Number of Seed Artists",
+                                    title = "Seed Artists from Master",
                                     valueText = "${settings.radio.numberOfRadioArtists}",
                                     value = settings.radio.numberOfRadioArtists.toFloat(),
                                     valueRange = 5f..200f,
+                                    subtitle = "How many different artists to pick from [RX] Master each run.",
                                     onValueChange = { v ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(numberOfRadioArtists = v.roundToInt())) }
                                     }
@@ -449,6 +448,7 @@ fun PlaylistDetailScreen(
                                     value = settings.radio.radioArtistSongs.toFloat(),
                                     valueRange = 1f..10f,
                                     steps = 8,
+                                    subtitle = "How many top songs to pull from each selected artist.",
                                     onValueChange = { v ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(radioArtistSongs = v.roundToInt())) }
                                     }
@@ -456,7 +456,7 @@ fun PlaylistDetailScreen(
                                 RxDivider()
                                 RxToggleRow(
                                     title = "Filter Radio Songs by Weight",
-                                    subtitle = "Skip songs you already hear too much in Radio picks.",
+                                    subtitle = "Skips songs that are already overplayed instead of adding them back.",
                                     checked = settings.radio.removeRadioSongsByWeight,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(removeRadioSongsByWeight = c)) }
@@ -464,23 +464,23 @@ fun PlaylistDetailScreen(
                                 )
                                 RxToggleRow(
                                     title = "Include Discover Weekly",
-                                    subtitle = "Shuffle your Discover Weekly into [RX] Radio if available.",
+                                    subtitle = "Mixes your Spotify Discover Weekly into [RX] Radio if available.",
                                     checked = settings.radio.includeDiscoverWeeklyInRadio,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(includeDiscoverWeeklyInRadio = c)) }
                                     }
                                 )
                                 RxToggleRow(
-                                    title = "Apply Artist Too Much Penalty",
-                                    subtitle = "Off by default to match PlaylistRX.py Radio behavior.",
+                                    title = "Lower Weight for Overplayed Artists",
+                                    subtitle = "Off by default to match original PlaylistRX.py Radio behavior.",
                                     checked = settings.radio.applyArtistTooMuchPenalty,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(applyArtistTooMuchPenalty = c)) }
                                     }
                                 )
                                 RxToggleRow(
-                                    title = "Apply Excluded Title Words",
-                                    subtitle = "Skip Live, Commentary, Documentary, etc.",
+                                    title = "Skip Excluded Title Words",
+                                    subtitle = "Filters out Live, Commentary, Documentary, etc.",
                                     checked = settings.radio.applyExcludedWords,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(radio = it.radio.copy(applyExcludedWords = c)) }
@@ -494,15 +494,15 @@ fun PlaylistDetailScreen(
                                             it.copy(radio = it.radio.copy(artistTopTracksMarket = m.uppercase().take(2)))
                                         }
                                     },
-                                    label = { Text("Top Tracks Market (ISO code)", fontSize = 12.sp) },
+                                    label = { Text("Top Tracks Market (2-letter ISO code)", fontSize = 12.sp) },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = RxRedBright,
-                                        unfocusedBorderColor = RxBorderStrong,
-                                        focusedTextColor = RxCream,
-                                        unfocusedTextColor = RxCream,
+                                        focusedBorderColor = RxBorderStrong,
+                                        unfocusedBorderColor = RxBorder,
+                                        focusedTextColor = RxInk,
+                                        unfocusedTextColor = RxInk,
                                         focusedContainerColor = RxCanvas,
                                         unfocusedContainerColor = RxCanvas
                                     )
@@ -518,7 +518,7 @@ fun PlaylistDetailScreen(
                                 Text(
                                     text = "PlaylistRX NEVER adds or removes songs from $playlistName. " +
                                         "Add songs to it inside Spotify (add a song 2× or 3× for a stronger penalty). " +
-                                        "Adjust penalties in the Dosage tab, or override global weights below for previewing.",
+                                        "Adjust penalties in the Weight tab, or override global weights below for previewing.",
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -550,9 +550,8 @@ fun PlaylistDetailScreen(
                         )
                         Spacer(Modifier.height(8.dp))
 
-                        // 1. Weight Modifier override
                         OverrideToggleHeader(
-                            label = "Weight Modifier",
+                            label = "Overall Strictness (Modifier)",
                             inheritedSummary = "${WeightCalculator.trimNum(settings.global.weightModifier)}×",
                             isOverridden = overrides.weightModifierOverride != null,
                             onToggleOverride = { on ->
@@ -565,7 +564,7 @@ fun PlaylistDetailScreen(
                         )
                         if (overrides.weightModifierOverride != null) {
                             RxSliderRow(
-                                title = "Custom Modifier",
+                                title = "Custom Strictness",
                                 valueText = "${WeightCalculator.trimNum(overrides.weightModifierOverride)}×",
                                 value = overrides.weightModifierOverride,
                                 valueRange = 0f..3f,
@@ -579,9 +578,8 @@ fun PlaylistDetailScreen(
 
                         RxDivider()
 
-                        // 2. Artist I Hear Too Much override
                         OverrideToggleHeader(
-                            label = "Artist Fatigue Penalty",
+                            label = "Overplayed Artist Penalty",
                             inheritedSummary = if (settings.global.artistIHearTooMuchEnabled) "On" else "Off",
                             isOverridden = overrides.artistIHearTooMuchOverride != null,
                             onToggleOverride = { on ->
@@ -604,7 +602,6 @@ fun PlaylistDetailScreen(
 
                         RxDivider()
 
-                        // 3. Artist Blacklist override
                         OverrideToggleHeader(
                             label = "Artist Blacklist",
                             inheritedSummary = if (settings.global.artistBlacklistEnabled) "On" else "Off",
@@ -629,7 +626,6 @@ fun PlaylistDetailScreen(
 
                         RxDivider()
 
-                        // 4. Manual Artist Blacklist override
                         OverrideToggleHeader(
                             label = "Manual Artist Blacklist",
                             inheritedSummary = "${settings.global.manualArtistBlacklist.size} artists",
@@ -663,7 +659,6 @@ fun PlaylistDetailScreen(
 
                         RxDivider()
 
-                        // 5. Excluded Words override
                         OverrideToggleHeader(
                             label = "Excluded Title Words",
                             inheritedSummary = "${settings.global.excludedWords.size} words",
@@ -693,9 +688,8 @@ fun PlaylistDetailScreen(
 
                         RxDivider()
 
-                        // 6. Custom Weighting Formula override
                         OverrideToggleHeader(
-                            label = "Custom Dosage / Weighting Rules",
+                            label = "Custom Weighting Rules",
                             inheritedSummary = "Global formula",
                             isOverridden = overrides.weightingOverride != null,
                             onToggleOverride = { on ->
@@ -753,18 +747,16 @@ fun PlaylistDetailScreen(
         }
     }
 
-    // Weight Breakdown Bottom Sheet
     selectedEntry?.let { entry ->
         ModalBottomSheet(
             onDismissRequest = { selectedEntry = null },
-            containerColor = RxSurfaceElevated,
-            contentColor = RxCream
+            containerColor = RxSurface,
+            contentColor = RxInk
         ) {
             WeightBreakdownSheet(entry)
         }
     }
 
-    // Master source playlists override picker dialog
     if (showSourcePicker) {
         SourcePlaylistPickerDialog(
             available = availablePlaylists,
@@ -791,7 +783,7 @@ private fun TrackWeightRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
         color = RxSurface,
         border = BorderStroke(1.dp, RxBorder)
     ) {
@@ -802,8 +794,9 @@ private fun TrackWeightRow(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(RxSurfaceElevated),
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(RxSurfaceElevated)
+                    .border(1.dp, RxBorder, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (!entry.track.albumArtUrl.isNullOrBlank()) {
@@ -814,7 +807,7 @@ private fun TrackWeightRow(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    PharmacyIcons.CapsulePill(color = RxTextMuted, size = 20.dp)
+                    RxIcons.MusicNote(color = RxTextMuted, size = 20.dp)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -834,14 +827,14 @@ private fun TrackWeightRow(
                 )
             }
             if (showOccurrences && entry.occurrences > 1) {
-                RxBadgePill(
+                RxBadgeTag(
                     text = "${entry.occurrences}×",
                     fg = WeightModerate,
                     bg = WeightModerateWash,
                     modifier = Modifier.padding(end = 6.dp)
                 )
             }
-            WeightCapsuleBadge(entry.evaluation)
+            WeightBadge(entry.evaluation)
         }
     }
 }
@@ -857,7 +850,7 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
             .padding(bottom = 28.dp)
     ) {
         Text(
-            text = "℞  DOSAGE BREAKDOWN",
+            text = "℞  WEIGHT BREAKDOWN",
             fontFamily = RxMonoFont,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -872,9 +865,9 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(bg)
-                .border(1.dp, fg.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .border(1.dp, fg.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                 .padding(14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -887,9 +880,9 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
                     color = fg
                 )
                 Text(
-                    text = if (eval.isBlacklisted) "Excluded from RX playlists"
-                    else "${(eval.inclusionProbability * 100).roundToInt()}% inclusion chance",
-                    style = MaterialTheme.typography.bodySmall.copy(color = RxCream)
+                    text = if (eval.isBlacklisted) "Hidden from [RX] playlists"
+                    else "${(eval.inclusionProbability * 100).roundToInt()}% chance of inclusion",
+                    style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
                 )
             }
             Text(
@@ -907,12 +900,12 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Base weight", style = MaterialTheme.typography.bodyMedium)
+            Text("Starting weight", style = MaterialTheme.typography.bodyMedium)
             Text(
                 WeightCalculator.trimNum(eval.baseWeight),
                 fontFamily = RxMonoFont,
                 fontSize = 13.sp,
-                color = RxCream
+                color = RxInk
             )
         }
         eval.breakdown.forEach { adj ->
@@ -931,14 +924,14 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
                     fontFamily = RxMonoFont,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = WeightOverdose
+                    color = WeightZero
                 )
             }
         }
         if (eval.breakdown.isEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "No penalties applied — full healthy rotation weight.",
+                text = "No penalties applied — full rotation odds.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -947,25 +940,25 @@ private fun WeightBreakdownSheet(entry: PlaylistTrackEntry) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ArtistFatigueCard(fatigue: List<ArtistFatigueEntry>) {
+private fun OverplayedArtistsCard(fatigue: List<ArtistFatigueEntry>) {
     val flagged = fatigue.filter { it.isBlacklisted || it.appliedPenalty > 0f }.take(12)
     if (flagged.isEmpty()) return
     RxCard {
-        RxSectionHeader("Artist Fatigue Summary", "${flagged.size} artists penalized or blacklisted")
+        RxSectionHeader("Overplayed Artists", "${flagged.size} artists penalized or blacklisted")
         Spacer(Modifier.height(8.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             flagged.forEach { item ->
-                val fg = if (item.isBlacklisted) WeightOverdose else WeightModerate
-                val bg = if (item.isBlacklisted) WeightOverdoseWash else WeightModerateWash
+                val fg = if (item.isBlacklisted) WeightZero else WeightModerate
+                val bg = if (item.isBlacklisted) WeightZeroWash else WeightModerateWash
                 val label = if (item.isBlacklisted) {
                     "${item.artistName} (${item.tooMuchSongCount}) BLK"
                 } else {
                     "${item.artistName} (${item.tooMuchSongCount}) -${WeightCalculator.trimNum(item.appliedPenalty)}"
                 }
-                RxBadgePill(text = label, fg = fg, bg = bg)
+                RxBadgeTag(text = label, fg = fg, bg = bg)
             }
         }
     }
@@ -982,14 +975,14 @@ fun SourcePlaylistPickerDialog(
     var draft by remember(selected) { mutableStateOf(selected.toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = RxSurfaceElevated,
-        titleContentColor = RxCream,
-        textContentColor = RxCream,
+        containerColor = RxSurface,
+        titleContentColor = RxInk,
+        textContentColor = RxInk,
         title = { Text("Select Source Playlists", style = MaterialTheme.typography.titleLarge) },
         text = {
             if (loading) {
                 Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = RxRedBright)
+                    CircularProgressIndicator(color = RxRed)
                 }
             } else {
                 LazyColumn(modifier = Modifier.height(340.dp)) {
@@ -1011,8 +1004,8 @@ fun SourcePlaylistPickerDialog(
                                 },
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = RxRed,
-                                    uncheckedColor = RxBorderStrong,
-                                    checkmarkColor = RxCream
+                                    uncheckedColor = RxBorder,
+                                    checkmarkColor = RxOnRed
                                 )
                             )
                             Column(modifier = Modifier.weight(1f)) {

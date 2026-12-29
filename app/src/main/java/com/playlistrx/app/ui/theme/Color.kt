@@ -2,33 +2,36 @@ package com.playlistrx.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Obsidian & Warm Apothecary Surfaces (dark Spotify layout + tactile pharmacy feel)
-val RxCanvas = Color(0xFF101012)
-val RxSurface = Color(0xFF18181C)
-val RxSurfaceElevated = Color(0xFF212127)
-val RxSurfacePressed = Color(0xFF282830)
-val RxBorder = Color(0xFF2C2C34)
-val RxBorderStrong = Color(0xFF3A3A44)
+// Light Parchment Paper & Ink Palette (notepad aesthetic)
+val RxCanvas = Color(0xFFF6F0E4)         // Warm parchment background
+val RxSurface = Color(0xFFFBF8F1)        // Crisp paper card surface
+val RxSurfaceElevated = Color(0xFFEDE4D3) // Manila/kraft inset & inactive tab surface
+val RxTabStripBg = Color(0xFFE6DDD0)     // Notebook tab divider strip behind bottom tabs
+val RxSurfacePressed = Color(0xFFE3D8C3)
+val RxBorder = Color(0xFF3F3A35)         // Crisp light-black ink outline for frames & tabs
+val RxBorderSubtle = Color(0xFFD5CBB8)   // Faint ruled-paper divider line
+val RxBorderStrong = Color(0xFF1F1D1A)   // Darker ink for focused fields & active edges
 
-// Pharmacy "Rx" Red Accents
+// Signature PlaylistRX Red Pen Accents
 val RxRed = Color(0xFFC41E2E)
-val RxRedBright = Color(0xFFE34252)
-val RxRedDeep = Color(0xFF911521)
-val RxRedWash = Color(0xFF2C1619)
-val RxRedTintBorder = Color(0xFF5A2329)
+val RxRedBright = Color(0xFFB51B2A)      // High-contrast red ink on light parchment
+val RxRedDeep = Color(0xFF941623)
+val RxRedWash = Color(0xFFF5E1E3)
+val RxRedTintBorder = Color(0xFFCC6B75)
 
-// Warm Prescription Paper / Cream Ink
-val RxCream = Color(0xFFF3EEE9)
-val RxTextSecondary = Color(0xFFA8A29E)
-val RxTextMuted = Color(0xFF716B68)
+// Ink & Text Colors
+val RxInk = Color(0xFF1C1A18)            // Primary dark ink text on parchment
+val RxOnRed = Color(0xFFFBF8F1)          // Paper-white text ONLY on solid red fills
+val RxTextSecondary = Color(0xFF524C45)
+val RxTextMuted = Color(0xFF7B736A)
 
-// Semantic Dosage / Weight Ramp
-val WeightHealthy = Color(0xFF4E9A74)
-val WeightHealthyWash = Color(0xFF172720)
-val WeightModerate = Color(0xFFD69842)
-val WeightModerateWash = Color(0xFF2A2114)
-val WeightFatigue = Color(0xFFD45D44)
-val WeightFatigueWash = Color(0xFF2A1916)
-val WeightOverdose = Color(0xFFE34252)
-val WeightOverdoseWash = Color(0xFF2C1619)
-val RxAmber = Color(0xFFD69842)
+// Semantic Weight Ramp (legible on parchment)
+val WeightHealthy = Color(0xFF1E724D)
+val WeightHealthyWash = Color(0xFFE1F0E7)
+val WeightModerate = Color(0xFF9A6210)
+val WeightModerateWash = Color(0xFFF6EAD2)
+val WeightFatigue = Color(0xFFB44328)
+val WeightFatigueWash = Color(0xFFF5E2DB)
+val WeightZero = Color(0xFFB51B2A)
+val WeightZeroWash = Color(0xFFF5E1E3)
+val RxAmber = Color(0xFF9A6210)

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PlaylistRX</string>
-    <string name="channel_refill_progress_name">Playlist Refill Progress</string>
-    <string name="channel_refill_progress_desc">Shows live progress while PlaylistRX generates your Spotify playlists.</string>
-    <string name="channel_refill_status_name">Refill Results</string>
-    <string name="channel_refill_status_desc">Notifies you when scheduled PlaylistRX refills finish or encounter errors.</string>
+    <string name="channel_refill_progress_name">Playlist Run Progress</string>
+    <string name="channel_refill_progress_desc">Shows live progress while PlaylistRX updates your Spotify playlists.</string>
+    <string name="channel_refill_status_name">Playlist Run Results</string>
+    <string name="channel_refill_status_desc">Notifies you when scheduled PlaylistRX runs finish or hit an error.</string>
     <string name="channel_updates_name">App Updates</string>
-    <string name="channel_updates_desc">Alerts you when a new PlaylistRX release is available on GitHub.</string>
+    <string name="channel_updates_desc">Alerts you when a new PlaylistRX update is available on GitHub.</string>
 </resources>
