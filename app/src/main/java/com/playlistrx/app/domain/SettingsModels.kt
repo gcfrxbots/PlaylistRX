@@ -198,7 +198,7 @@ data class AppSettings(
     }
 
     companion object {
-        const val DEFAULT_CLIENT_ID = "bb8442290b7d4656835f9f2472717ca2"
+        const val DEFAULT_CLIENT_ID = ""
         const val DEFAULT_REDIRECT_URI = "playlistrx://callback"
     }
 }

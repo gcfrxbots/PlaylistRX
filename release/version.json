@@ -2,7 +2,7 @@
   "versionCode": 1,
   "versionName": "1.0.0",
   "apkUrl": "https://github.com/gcfrxbots/PlaylistRX/raw/main/release/PlaylistRX-release.apk",
-  "releaseNotes": "Programmatic 3-tone Pharmacy Rx PRx app icon (darker red shades) and vector playlist covers (no AI artwork).",
-  "sha256": "7a0169920f68ecd7f74185f80da2f2d46e0da151f4a2c8ebc1dcc32ed5475405",
-  "publishedAt": "2026-12-29T16:28:34Z"
+  "releaseNotes": "In-depth BYOC Spotify Client ID setup guide and pre-auth GitHub self-updater on the login screen.",
+  "sha256": "652f62f528ced8429063f7b7936b90ecce33571388274f70c14a6ca245aabd86",
+  "publishedAt": "2026-12-29T17:46:12Z"
 }

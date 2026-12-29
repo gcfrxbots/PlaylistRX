@@ -227,6 +227,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var didStartupUpdateCheck = false
+
+    fun checkForUpdatesSilentlyOnLaunch() {
+        if (didStartupUpdateCheck) return
+        didStartupUpdateCheck = true
+        viewModelScope.launch {
+            val s = app.settingsRepository.getSettings()
+            if (s.updates.autoCheckDaily) {
+                app.updateManager.checkForUpdate(s.updates, silentIfCurrent = true)
+                app.settingsRepository.updateSettings {
+                    it.copy(updates = it.updates.copy(lastCheckedEpochMs = System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+
     fun checkForUpdatesNow() {
         viewModelScope.launch {
             val s = app.settingsRepository.getSettings()

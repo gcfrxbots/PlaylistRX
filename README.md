@@ -19,14 +19,17 @@ A native Android rebuild of `PlaylistRX.py` with a cozy **dark Spotify + Pharmac
 
 ---
 
-## Spotify Developer Setup
+## Spotify Developer Setup (BYOC — Bring Your Own Client ID)
 
-1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and select your app (or create one).
-2. Add this exact **Redirect URI**:
+Because Spotify limits personal/development apps to 5 allowlisted users, PlaylistRX uses **BYOC** with OAuth 2.0 PKCE (no Client Secret needed). The login screen includes an interactive 6-step setup guide **and** a top-right **Updates** button so you can check/install app updates from GitHub even before logging in (e.g., if Spotify changes its auth flow):
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) (requires Spotify Premium) and click **Create app**.
+2. Add this exact **Redirect URI** (and click **Add**):
    ```
    playlistrx://callback
    ```
-3. Paste your **Client ID** in the app's login screen (pre-filled with the repo's default Client ID) and tap **Connect Spotify Account**.
+3. Check **Web API** under APIs/SDKs and click **Save**.
+4. Open **Settings** on your app page, copy your 32-character **Client ID** (leave Client Secret unused), paste it into PlaylistRX, and tap **Connect Spotify Account**.
 
 ---
 

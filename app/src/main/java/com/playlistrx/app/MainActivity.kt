@@ -134,6 +134,9 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     val loadingPlaylists by viewModel.loadingPlaylists.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        viewModel.checkForUpdatesSilentlyOnLaunch()
+    }
     LaunchedEffect(bannerMessage) {
         bannerMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -142,21 +145,36 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     }
 
     if (!isAuthenticated) {
-        Box(
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .background(RxCanvas)
                 .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            AuthScreen(
-                initialClientId = settings.spotifyClientId,
-                initialRedirectUri = settings.spotifyRedirectUri,
-                isBusy = authBusy,
-                errorMessage = authError,
-                onConnectClick = viewModel::startSpotifyLogin,
-                onDismissError = viewModel::clearAuthError
-            )
+                .navigationBarsPadding(),
+            containerColor = RxCanvas,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                AuthScreen(
+                    initialClientId = settings.spotifyClientId,
+                    initialRedirectUri = settings.spotifyRedirectUri,
+                    isBusy = authBusy,
+                    errorMessage = authError,
+                    updateState = updateState,
+                    updateSettings = settings.updates,
+                    onUpdateSettings = viewModel::updateSettings,
+                    onCheckUpdates = viewModel::checkForUpdatesNow,
+                    onDownloadUpdate = viewModel::downloadAndInstallUpdate,
+                    onInstallReadyApk = viewModel::installReadyApk,
+                    onImportJson = viewModel::importConfigJson,
+                    onConnectClick = viewModel::startSpotifyLogin,
+                    onDismissError = viewModel::clearAuthError
+                )
+            }
         }
         return
     }
