@@ -162,11 +162,14 @@ class PlaylistProcessorTest {
         assertEquals(5, masterTracks.size)
         assertTrue(result.record.success)
 
+        // Verify deduplication still occurred (Alpha appears at most once) and duplicates are NOT listed as rejections
+        assertTrue(masterTracks.count { it == "s1" || it == "s_dup" } <= 1)
+
         // Verify rejected songs and reasons were captured for searchability
         val masterRejected = result.snapshots[ManagedPlaylistRole.MASTER.name]!!.rejectedTracks
         val radioRejected = result.snapshots[ManagedPlaylistRole.RADIO.name]!!.rejectedTracks
         assertTrue(masterRejected.any { it.category == RejectionCategory.BLACKLISTED_ARTIST && it.track.id == "s_bl" })
-        assertTrue(masterRejected.any { it.category == RejectionCategory.DEDUPLICATED })
+        assertFalse(masterRejected.any { it.category == RejectionCategory.DEDUPLICATED })
         assertTrue(masterRejected.any { it.category == RejectionCategory.MASTER_CAP_TRUNCATED })
         assertTrue(radioRejected.any { it.category == RejectionCategory.EXCLUDED_WORD && it.track.id == "r_live" })
     }

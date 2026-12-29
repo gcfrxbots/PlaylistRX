@@ -270,7 +270,7 @@ private fun PlaylistDirectoryEntry(
     }
 
     val trackCount = snapshot?.tracks?.size ?: 0
-    val rejectedCount = snapshot?.rejectedTracks?.size ?: 0
+    val rejectedCount = snapshot?.visibleRejectedTracks?.size ?: 0
     val avgWeight = snapshot?.averageWeight ?: 0f
     val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
 
@@ -423,7 +423,7 @@ private fun PlaylistDetailView(
     val snapshot = cache.snapshotFor(selectedRole)
     val playlistName = settings.global.playlistNameFor(selectedRole)
     val tracks = snapshot?.tracks.orEmpty()
-    val rejected = snapshot?.rejectedTracks.orEmpty()
+    val rejected = snapshot?.visibleRejectedTracks.orEmpty()
 
     val overrides = when (selectedRole) {
         ManagedPlaylistRole.MASTER -> settings.master.overrides

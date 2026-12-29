@@ -369,17 +369,6 @@ class PlaylistProcessor(
                 } else {
                     meta.id
                 }
-                if (dedupMap.containsKey(key)) {
-                    val eval = WeightCalculator.evaluate(
-                        meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective
-                    )
-                    masterRejected += RejectedTrackEntry(
-                        track = meta,
-                        reason = "Duplicate of another track with the same title & artist",
-                        category = RejectionCategory.DEDUPLICATED,
-                        evaluation = eval
-                    )
-                }
                 dedupMap[key] = meta
             }
 

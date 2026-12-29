@@ -459,7 +459,7 @@ private fun PlaylistRuledEntry(
     }
 
     val trackCount = snapshot?.tracks?.size ?: 0
-    val rejectedCount = snapshot?.rejectedTracks?.size ?: 0
+    val rejectedCount = snapshot?.visibleRejectedTracks?.size ?: 0
     val avgWeight = snapshot?.averageWeight ?: 0f
     val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
 

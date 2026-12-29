@@ -205,7 +205,7 @@ class CacheRepository(private val context: Context) {
         val current = _state.value
         // Preserve rejected tracks from the last generation run during read-only syncs
         val merged = snapshots.mapValues { (key, snap) ->
-            val prevRejected = current.snapshots[key]?.rejectedTracks.orEmpty()
+            val prevRejected = current.snapshots[key]?.visibleRejectedTracks.orEmpty()
             if (snap.rejectedTracks.isEmpty() && prevRejected.isNotEmpty()) {
                 snap.copy(rejectedTracks = prevRejected)
             } else snap

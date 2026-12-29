@@ -79,7 +79,10 @@ data class PlaylistSnapshot(
     val averageWeight: Float = 0f,
     val blacklistedCount: Int = 0,
     val description: String = ""
-)
+) {
+    val visibleRejectedTracks: List<RejectedTrackEntry>
+        get() = rejectedTracks.filter { it.category != RejectionCategory.DEDUPLICATED }
+}
 
 @Serializable
 data class RunRecord(
