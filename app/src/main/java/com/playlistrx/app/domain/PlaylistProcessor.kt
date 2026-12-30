@@ -6,6 +6,8 @@ import com.playlistrx.app.data.spotify.SpotifyGateway
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.random.Random
 
@@ -55,15 +57,11 @@ class PlaylistProcessor(
         var currentStage = "Starting"
         var currentPercent = 0.02f
 
-        fun elapsedPrefix(): String {
-            val secs = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(0L)
-            val m = secs / 60L
-            val s = secs % 60L
-            return "[${m}:${s.toString().padStart(2, '0')}]"
-        }
+        fun timestampPrefix(): String =
+            "[${LocalDateTime.now().format(LOG_TIME_FORMAT)}]"
 
         fun log(message: String) {
-            val stamped = "${elapsedPrefix()} $message"
+            val stamped = "${timestampPrefix()} $message"
             synchronized(logs) {
                 logs += stamped
                 if (logs.size > MAX_LOG_LINES) logs.removeAt(0)
@@ -774,7 +772,8 @@ class PlaylistProcessor(
         gateway.resetApiCallCount()
         val user = gateway.getCurrentUser()
         val nowMs = System.currentTimeMillis()
-        logs += "Syncing current playlists for ${user.displayName}…"
+        fun syncStamp(): String = "[${LocalDateTime.now().format(LOG_TIME_FORMAT)}]"
+        logs += "${syncStamp()} Syncing current playlists for ${user.displayName}…"
 
         val topCount = settings.global.topTracksCount.coerceIn(0, 500)
         val topIds = if (topCount > 0) {
@@ -886,7 +885,7 @@ class PlaylistProcessor(
                 userPlaylistTrackIds = userPlaylistTrackIds
             )
         )
-        logs += "Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Too Much (${gateway.apiCallCount} API calls)"
+        logs += "${syncStamp()} Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Too Much (${gateway.apiCallCount} API calls)"
         return Triple(user, snapshots, logs)
     }
 
@@ -960,6 +959,7 @@ class PlaylistProcessor(
     companion object {
         private const val MAX_LOG_LINES = 600
         private const val MAX_CONSECUTIVE_429S = 3
+        private val LOG_TIME_FORMAT = DateTimeFormatter.ofPattern("MM/dd h:mm:ss a")
 
         private val SPOTIFY_AUTO_PLAYLIST_NAMES = setOf(
             "discover weekly",

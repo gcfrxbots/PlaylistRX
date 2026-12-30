@@ -18,6 +18,8 @@ import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.ProcessingResult
 import com.playlistrx.app.domain.RunRecord
 import com.playlistrx.app.domain.WeightCalculator
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class RefillWorker(
@@ -28,29 +30,45 @@ class RefillWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as PlaylistRxApp
         val settings = app.settingsRepository.getSettings()
+        val cache = app.cacheRepository.load()
         ensureChannels(applicationContext)
+
+        if (app.processor.progress.value.isRunning) {
+            return Result.success()
+        }
+
+        // Prevent double-running when both AlarmManager and the backup WorkManager job wake up
+        val lastScheduledOk = cache.runHistory.firstOrNull {
+            it.success && it.trigger.equals("Scheduled", ignoreCase = true)
+        }?.completedAtEpochMs ?: 0L
+        if (lastScheduledOk > 0L && System.currentTimeMillis() - lastScheduledOk < DUPLICATE_GUARD_MS) {
+            RefillScheduler.scheduleNext(applicationContext, settings.schedule)
+            return Result.success()
+        }
 
         val startedAt = System.currentTimeMillis()
         var lastStage = ""
         var lastNotifyMs = 0L
 
-        try {
+        val foregroundActive = runCatching {
             setForeground(createForegroundInfo("Starting playlist update…", 0))
-        } catch (_: Exception) {
-            // Best-effort foreground promotion on strict OEMs
-        }
+            true
+        }.getOrDefault(false)
 
         return try {
             val result = app.processor.runFullPrescription(
                 settings = settings,
                 trigger = "Scheduled",
                 onProgressUpdate = { p ->
+                    if (!foregroundActive) return@runFullPrescription
                     val now = System.currentTimeMillis()
                     if (p.stage != lastStage || now - lastNotifyMs >= PROGRESS_NOTIFY_THROTTLE_MS) {
                         lastStage = p.stage
                         lastNotifyMs = now
                         val pct = (p.percent * 100).toInt().coerceIn(0, 100)
-                        setForegroundAsync(createForegroundInfo(p.detail.ifBlank { p.stage }, pct))
+                        runCatching {
+                            setForegroundAsync(createForegroundInfo(p.detail.ifBlank { p.stage }, pct))
+                        }
                     }
                 }
             )
@@ -71,10 +89,11 @@ class RefillWorker(
         } catch (e: Exception) {
             val durationSec = ((System.currentTimeMillis() - startedAt) / 1000L).coerceAtLeast(1L)
             val capturedLogs = app.processor.progress.value.logs
+            val failStamp = LocalDateTime.now().format(LOG_TIME_FORMAT)
             val failLogs = if (capturedLogs.isNotEmpty()) {
-                capturedLogs + "Scheduled run failed: ${e.message}"
+                capturedLogs + "[$failStamp] Scheduled run failed: ${e.message}"
             } else {
-                listOf("Scheduled run failed: ${e.message}")
+                listOf("[$failStamp] Scheduled run failed: ${e.message}")
             }
             val failRecord = RunRecord(
                 id = UUID.randomUUID().toString(),
@@ -149,6 +168,8 @@ class RefillWorker(
         const val NOTIF_UPDATE_ID = 4103
 
         private const val PROGRESS_NOTIFY_THROTTLE_MS = 400L
+        private const val DUPLICATE_GUARD_MS = 10L * 60L * 1000L
+        private val LOG_TIME_FORMAT = DateTimeFormatter.ofPattern("MM/dd h:mm:ss a")
 
         /**
          * Builds the compact summary line and expandable multi-line report for a successful scheduled run.

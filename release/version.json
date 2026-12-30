@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 9,
-  "versionName": "1.4.0",
+  "versionCode": 10,
+  "versionName": "1.4.1",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Fixed stuck Generating Radio hang, major Spotify API call optimization, verbose copyable logs, smooth progress bar, and detailed automatic-run report notification.",
-  "sha256": "7c92dd367c429ff2e2394f01f298defa2c8a5c181339b829f7697d8609818c11",
-  "publishedAt": "2026-12-29T23:39:39Z"
+  "releaseNotes": "Fixed missed 3:00 AM runs (AlarmManager + WorkManager, startup REPLACE bug, HyperOS Background Reliability panel) and added wall-clock timestamps to all logs.",
+  "sha256": "13e0e5c2b208759ae01534b269d285dd86c9f0e3585114e88748a9f3d9b7db9a",
+  "publishedAt": "2026-12-30T16:58:45Z"
 }

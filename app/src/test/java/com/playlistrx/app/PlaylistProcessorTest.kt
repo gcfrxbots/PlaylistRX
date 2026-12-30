@@ -148,6 +148,10 @@ class PlaylistProcessorTest {
 
         val result = processor.runFullPrescription(settings, trigger = "Test")
 
+        // Verify logs carry real wall-clock timestamps like [12/30 11:55:11 AM]
+        val stampRegex = Regex("""^\[\d{2}/\d{2} \d{1,2}:\d{2}:\d{2} [AP]M\] """)
+        assertTrue("Expected timestamped log line, got: ${result.logs.firstOrNull()}", result.logs.all { stampRegex.containsMatchIn(it) })
+
         // Verify strict safety invariant: track writes ONLY hit Master & Radio
         val writtenPlaylistIds = fake.trackWrites.map { it.second }.toSet()
         assertEquals(setOf("pl_master", "pl_radio"), writtenPlaylistIds)

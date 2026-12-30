@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-29T23:39:39Z",
+  "updatedAtUtc": "2026-12-30T16:58:45Z",
   "app": {
-    "versionCode": 9,
-    "versionName": "1.4.0",
+    "versionCode": 10,
+    "versionName": "1.4.1",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "7c92dd367c429ff2e2394f01f298defa2c8a5c181339b829f7697d8609818c11",
-    "sizeBytes": 9098217,
-    "notes": "Fixed stuck Generating Radio hang with major Spotify API optimizations (cached playlist directory, harvested track metadata, 1-call artist search fallback, atomic PUT replaces, bounded 429 handling + circuit breaker), verbose timestamped copyable logs, smooth animated progress bar, and detailed scheduled-run report notification."
+    "sha256": "13e0e5c2b208759ae01534b269d285dd86c9f0e3585114e88748a9f3d9b7db9a",
+    "sizeBytes": 9114757,
+    "notes": "Fixed missed 3:00 AM scheduled runs with dual AlarmManager + WorkManager scheduling, startup REPLACE fix, missed-run catch-up, boot/update/timezone re-arming, HyperOS/Xiaomi Background Reliability settings panel, cold-start cache load, and real wall-clock [MM/dd h:mm:ss a] timestamps on all logs."
   }
 }

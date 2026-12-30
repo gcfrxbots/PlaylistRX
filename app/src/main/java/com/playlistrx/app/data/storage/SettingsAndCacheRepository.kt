@@ -180,7 +180,7 @@ class CacheRepository(private val context: Context) {
                 userProfile = userProfile,
                 snapshots = snapshots,
                 runHistory = updatedHistory,
-                lastLogLines = logs.takeLast(250),
+                lastLogLines = logs.takeLast(400),
                 lastSyncEpochMs = record.completedAtEpochMs
             )
         )
@@ -192,7 +192,7 @@ class CacheRepository(private val context: Context) {
         persist(
             current.copy(
                 runHistory = updatedHistory,
-                lastLogLines = logs.takeLast(250)
+                lastLogLines = logs.takeLast(400)
             )
         )
     }
@@ -214,7 +214,7 @@ class CacheRepository(private val context: Context) {
             current.copy(
                 userProfile = userProfile,
                 snapshots = merged,
-                lastLogLines = (current.lastLogLines + logs).takeLast(250),
+                lastLogLines = (current.lastLogLines + logs).takeLast(400),
                 lastSyncEpochMs = System.currentTimeMillis()
             )
         )

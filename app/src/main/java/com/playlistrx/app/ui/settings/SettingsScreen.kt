@@ -1,7 +1,12 @@
 package com.playlistrx.app.ui.settings
 
 import android.app.TimePickerDialog
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -91,6 +96,8 @@ import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
+import com.playlistrx.app.ui.theme.WeightModerate
+import com.playlistrx.app.ui.theme.WeightModerateWash
 import com.playlistrx.app.ui.theme.WeightZero
 import com.playlistrx.app.ui.theme.WeightZeroWash
 import com.playlistrx.app.updater.UpdateUiState
@@ -413,6 +420,8 @@ fun SettingsScreen(
                                         onUpdateSettings { it.copy(schedule = it.schedule.copy(requireCharging = c)) }
                                     }
                                 )
+                                RxDivider()
+                                BackgroundReliabilitySection()
                             }
                         }
 
@@ -1137,6 +1146,79 @@ private fun SimChip(label: String, selected: Boolean, onClick: () -> Unit) {
             fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             color = if (selected) RxRedBright else RxTextSecondary
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BackgroundReliabilitySection() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var batteryUnrestricted by remember { mutableStateOf(RefillScheduler.isIgnoringBatteryOptimizations(context)) }
+    var exactAlarmAllowed by remember { mutableStateOf(RefillScheduler.canScheduleExactAlarms(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = RefillScheduler.isIgnoringBatteryOptimizations(context)
+                exactAlarmAllowed = RefillScheduler.canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "BACKGROUND RELIABILITY",
+            fontFamily = RxMonoFont,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            color = RxRedBright
+        )
+        Text(
+            text = if (RefillScheduler.isXiaomiOrHyperOs()) {
+                "On HyperOS / Xiaomi: enable Autostart and set Battery saver to No restrictions so 3:00 AM runs aren't blocked."
+            } else {
+                "Allow unrestricted battery and exact alarms so scheduled 3:00 AM runs wake up reliably from Doze."
+            },
+            style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            RxBadgeTag(
+                text = if (batteryUnrestricted) "BATTERY: UNRESTRICTED" else "BATTERY: RESTRICTED",
+                fg = if (batteryUnrestricted) WeightHealthy else WeightZero,
+                bg = if (batteryUnrestricted) WeightHealthyWash else WeightZeroWash
+            )
+            RxBadgeTag(
+                text = if (exactAlarmAllowed) "ALARM: EXACT" else "ALARM: APPROX",
+                fg = if (exactAlarmAllowed) WeightHealthy else WeightModerate,
+                bg = if (exactAlarmAllowed) WeightHealthyWash else WeightModerateWash
+            )
+        }
+        if (!batteryUnrestricted) {
+            RxSecondaryButton(
+                text = "Allow Unrestricted Background",
+                onClick = { RefillScheduler.openBatteryOptimizationSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmAllowed) {
+            RxSecondaryButton(
+                text = "Allow Exact 3:00 AM Alarms",
+                onClick = { RefillScheduler.openExactAlarmSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        RxSecondaryButton(
+            text = if (RefillScheduler.isXiaomiOrHyperOs()) "Open HyperOS Autostart Settings" else "Open App Background Settings",
+            onClick = { RefillScheduler.openOemAutostartSettings(context) },
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

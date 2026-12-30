@@ -55,9 +55,10 @@ class PlaylistRxApp : Application() {
         updateManager = GitHubUpdateManager(this)
 
         appScope.launch {
-            cacheRepository.load()
+            val loadedCache = cacheRepository.load()
             val settings = settingsRepository.getSettings()
-            RefillScheduler.scheduleNext(this@PlaylistRxApp, settings.schedule)
+            val lastRunMs = loadedCache.runHistory.firstOrNull { it.success }?.completedAtEpochMs ?: 0L
+            RefillScheduler.ensureScheduled(this@PlaylistRxApp, settings.schedule, lastRunMs)
             if (updateManager.uiState.value.autoCheckEnabled) {
                 UpdateScheduler.schedule(this@PlaylistRxApp)
             }
