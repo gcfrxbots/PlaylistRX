@@ -146,31 +146,26 @@ class PlaylistProcessor(
             val radioEffective = settings.resolveFor(ManagedPlaylistRole.RADIO)
             val tooMuchEffective = settings.resolveFor(ManagedPlaylistRole.TOO_MUCH)
 
-            // Fetch top tracks (supports per-playlist count & time range overrides)
+            // Fetch top 200 tracks (fixed tiers: Top 50 / 100 / 200)
             val topTracksByRange = mutableMapOf<String, List<String>>()
             val requestedRanges = listOf(masterEffective, radioEffective, tooMuchEffective)
                 .groupBy { it.topTracksTimeRange.apiValue }
-            requestedRanges.entries.forEachIndexed { idx, (rangeApi, effs) ->
-                val maxForRange = effs.maxOf { it.topTracksCount }.coerceIn(0, 500)
+            val topTracksLimit = WeightCalculator.TOP_TIER_3_MAX_RANK
+            requestedRanges.entries.forEachIndexed { idx, (rangeApi, _) ->
                 val frac = 0.12f + 0.05f * ((idx + 1).toFloat() / requestedRanges.size.coerceAtLeast(1))
-                if (maxForRange > 0) {
-                    emit(
-                        "Reading History",
-                        "Fetching your top $maxForRange tracks ($rangeApi)…",
-                        frac,
-                        "Fetching top $maxForRange tracks ($rangeApi)"
-                    )
-                    topTracksByRange[rangeApi] = gateway.getUserTopTracks(maxForRange, rangeApi)
-                    log("Fetched ${topTracksByRange[rangeApi]?.size ?: 0} top tracks ($rangeApi) · API calls: ${gateway.apiCallCount}")
-                } else {
-                    topTracksByRange[rangeApi] = emptyList()
-                    log("Top tracks disabled for $rangeApi (count = 0)")
-                }
+                emit(
+                    "Reading History",
+                    "Fetching your top $topTracksLimit tracks ($rangeApi)…",
+                    frac,
+                    "Fetching top $topTracksLimit tracks ($rangeApi)"
+                )
+                topTracksByRange[rangeApi] = gateway.getUserTopTracks(topTracksLimit, rangeApi)
+                log("Fetched ${topTracksByRange[rangeApi]?.size ?: 0} top tracks ($rangeApi) · API calls: ${gateway.apiCallCount}")
             }
             fun topPositionsFor(eff: EffectivePlaylistSettings): Map<String, Int> =
                 topTracksByRange[eff.topTracksTimeRange.apiValue]
                     .orEmpty()
-                    .take(eff.topTracksCount.coerceIn(0, 500))
+                    .take(topTracksLimit)
                     .withIndex()
                     .associate { (idx, tid) -> tid to idx }
 
@@ -213,7 +208,7 @@ class PlaylistProcessor(
             )
 
             log(
-                "Too Much: ${tooMuchRawIds.size} entries (${uniqueTooMuchIds.size} unique, " +
+                "Songs I Hear Too Much: ${tooMuchRawIds.size} entries (${uniqueTooMuchIds.size} unique, " +
                     "${artistTooMuchCounts.size} artists, ${ignoredOverplayed.size} ignored) · API calls: ${gateway.apiCallCount}"
             )
             if (masterAutoBlacklist.isNotEmpty() && masterEffective.artistBlacklistEnabled) {
@@ -373,7 +368,7 @@ class PlaylistProcessor(
                 if (matchedAutoBl != null || matchedManualBl != null) {
                     radioBlacklistedArtists++
                     val reason = if (matchedAutoBl != null) {
-                        "Auto-blacklisted artist '$matchedAutoBl' (${radioEffective.weighting.artistBlacklistMinSongs}+ songs in Too Much)"
+                        "Auto-blacklisted artist '$matchedAutoBl' (${radioEffective.weighting.artistBlacklistMinSongs}+ songs in Songs I Hear Too Much)"
                     } else {
                         "Manual artist blacklist match ('$matchedManualBl')"
                     }
@@ -760,10 +755,7 @@ class PlaylistProcessor(
         fun syncStamp(): String = "[${LocalDateTime.now().format(LOG_TIME_FORMAT)}]"
         logs += "${syncStamp()} Syncing current playlists for ${user.displayName}…"
 
-        val topCount = settings.global.topTracksCount.coerceIn(0, 500)
-        val topIds = if (topCount > 0) {
-            gateway.getUserTopTracks(topCount, settings.global.topTracksTimeRange.apiValue)
-        } else emptyList()
+        val topIds = gateway.getUserTopTracks(WeightCalculator.TOP_TIER_3_MAX_RANK, settings.global.topTracksTimeRange.apiValue)
         val topPositions = topIds.withIndex().associate { (idx, tid) -> tid to idx }
 
         val masterName = settings.global.playlistNameFor(ManagedPlaylistRole.MASTER)
@@ -870,7 +862,7 @@ class PlaylistProcessor(
                 userPlaylistTrackIds = userPlaylistTrackIds
             )
         )
-        logs += "${syncStamp()} Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Too Much (${gateway.apiCallCount} API calls)"
+        logs += "${syncStamp()} Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Songs I Hear Too Much (${gateway.apiCallCount} API calls)"
         return Triple(user, snapshots, logs)
     }
 

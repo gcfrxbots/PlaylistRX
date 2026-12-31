@@ -39,7 +39,7 @@ enum class ManagedPlaylistRole(
     ),
     TOO_MUCH(
         "[RX] Songs I Hear Too Much",
-        "Too Much",
+        "Songs I Hear Too Much",
         "covers/too_much.jpg",
         "Your playlist of songs you're sick of. PlaylistRX will make you less likely to hear these songs."
     )

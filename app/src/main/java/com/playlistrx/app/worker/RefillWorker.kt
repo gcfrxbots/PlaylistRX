@@ -202,7 +202,7 @@ class RefillWorker(
                 }
             }
             lines += buildString {
-                append("Too Much: ${rec.tooMuchCount} songs")
+                append("Songs I Hear Too Much: ${rec.tooMuchCount} songs")
                 val blCount = tooMuch?.artistFatigue?.count { it.isBlacklisted } ?: rec.blacklistedArtistCount
                 if (blCount > 0) append(" · $blCount blacklisted artists")
             }

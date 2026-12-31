@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-31T15:20:06Z",
+  "updatedAtUtc": "2026-12-31T15:33:35Z",
   "app": {
-    "versionCode": 12,
-    "versionName": "1.5.1",
+    "versionCode": 13,
+    "versionName": "1.5.2",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "77f70edef32dfe2bb8faa0ac555194c261bb371be756b51c516c442a8547d145",
+    "sha256": "41ec4624a0db141b1b1a5a26a313d57817ff9ebcb6d8e38337c7eb0917a1b131",
     "sizeBytes": 9131141,
-    "notes": "Polished the 5-step Initial Setup Wizard formatting and button sizing, removed the Done & Run Now button, added the Step 2 read-only safety note, and added Step 5 covering per-playlist customization, search/rejections, and the GitHub auto-updater."
+    "notes": "Simplified weight settings: fixed max weight at 10, capped starting weights at 10, removed rotation cutoffs and Most-Played Songs Checked (always checks top 200), renamed penalties to Top 50/100/200 songs penalty and Artist I Hear Too Much 3x/6x, moved artist penalties next to Songs I Hear Too Much settings, and updated all short Too Much labels to Songs I Hear Too Much."
   }
 }

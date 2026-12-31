@@ -406,7 +406,7 @@ fun HomeScreen(
                     RxIcons.MusicNote(color = RxTextMuted, size = 12.dp)
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Source playlists & Too Much tracks are strictly read-only",
+                        text = "Source playlists & Songs I Hear Too Much tracks are strictly read-only",
                         style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
                     )
                 }
