@@ -1,13 +1,13 @@
 ﻿{
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
-  "branch": "dev",
+  "branch": "main",
   "updatedAtUtc": "2026-12-31T16:10:27Z",
   "app": {
     "versionCode": 16,
     "versionName": "1.5.5",
     "file": "PlaylistRX.apk",
-    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/main/Releases/PlaylistRX.apk",
     "sha256": "dffc8794c65f50f6fdf893f41d86738c5023505f91c446954b5d782bda671459",
     "sizeBytes": 9131137,
     "notes": "Appended Last updated by PlaylistRX timestamp to [RX] Master and [RX] Radio Spotify descriptions on each run, removed the (ovr) label from the playlist Settings tab, and added a Radio songs to shuffle into Master slider (0 to estimated Radio pool) under Mix Radio Into Master."

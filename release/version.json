@@ -1,7 +1,7 @@
 ﻿{
   "versionCode": 16,
   "versionName": "1.5.5",
-  "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+  "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/main/Releases/PlaylistRX.apk",
   "releaseNotes": "Stamped Master and Radio Spotify descriptions with Last updated by PlaylistRX timestamp, removed (ovr) from playlist Settings tab, and added Radio songs to shuffle into Master slider under Mix Radio Into Master.",
   "sha256": "dffc8794c65f50f6fdf893f41d86738c5023505f91c446954b5d782bda671459",
   "publishedAt": "2026-12-31T16:10:27Z"
