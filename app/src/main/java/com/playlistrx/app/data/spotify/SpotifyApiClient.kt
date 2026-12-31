@@ -8,6 +8,8 @@ import com.playlistrx.app.domain.TrackMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -25,6 +27,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
@@ -57,8 +60,16 @@ class SpotifyApiClient(
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(45, TimeUnit.SECONDS)
         .build(),
-    private val tokenProvider: (suspend (clientId: String, forceRefresh: Boolean) -> String)? = null
+    private val tokenProvider: (suspend (clientId: String, forceRefresh: Boolean) -> String)? = null,
+    private val cacheDir: File? = null
 ) : SpotifyGateway {
+
+    @Serializable
+    private data class CachedAudioFeature(
+        val intensityScore: Int? = null,
+        val bpm: Int? = null,
+        val source: String? = null
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
     private val counter = AtomicInteger(0)
@@ -72,7 +83,18 @@ class SpotifyApiClient(
     private var playlistDirectoryCache: MutableList<FoundPlaylist>? = null
     private val trackMetadataCache = ConcurrentHashMap<String, TrackMetadata>()
     private val artistGenresCache = ConcurrentHashMap<String, List<String>>()
-    private val audioFeaturesCache = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val audioFeaturesDiskFile: File? = cacheDir?.let { File(it, "audio_features_cache.json") }
+    private val audioFeaturesCache: ConcurrentHashMap<String, CachedAudioFeature> by lazy {
+        val map = ConcurrentHashMap<String, CachedAudioFeature>()
+        runCatching {
+            val f = audioFeaturesDiskFile
+            if (f != null && f.exists()) {
+                val loaded = json.decodeFromString<Map<String, CachedAudioFeature>>(f.readText())
+                map.putAll(loaded)
+            }
+        }
+        map
+    }
     private val similarArtistsCache = ConcurrentHashMap<String, List<Pair<String?, String>>>()
 
     // Dedicated client for unauthenticated public APIs (ReccoBeats audio features, Deezer related artists)
@@ -344,20 +366,39 @@ class SpotifyApiClient(
         return result
     }
 
-    override suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> =
+    override suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> {
+        val tracks = trackIds.distinct().map { id ->
+            trackMetadataCache[id] ?: TrackMetadata(id = id, name = "", artistName = "")
+        }
+        return getAudioFeaturesForTracks(tracks).mapNotNull { (id, res) ->
+            if (res.intensityScore != null && res.bpm != null) id to (res.intensityScore to res.bpm) else null
+        }.toMap()
+    }
+
+    override suspend fun getAudioFeaturesForTracks(tracks: List<TrackMetadata>): Map<String, AudioFeatureResult> =
         withContext(Dispatchers.IO) {
-            val result = linkedMapOf<String, Pair<Int, Int>>()
-            val missing = mutableListOf<String>()
-            for (tid in trackIds.distinct()) {
-                if (tid.isBlank() || tid.startsWith("local:")) continue
-                val cached = audioFeaturesCache[tid]
-                if (cached != null) result[tid] = cached else missing += tid
+            val result = linkedMapOf<String, AudioFeatureResult>()
+            val missing = mutableListOf<TrackMetadata>()
+            val seen = mutableSetOf<String>()
+            for (t in tracks) {
+                if (t.id.isBlank() || t.id.startsWith("local:") || !seen.add(t.id)) continue
+                val cached = audioFeaturesCache[t.id]
+                if (cached != null && (cached.bpm != null || cached.intensityScore != null)) {
+                    result[t.id] = AudioFeatureResult(cached.intensityScore, cached.bpm, cached.source)
+                } else {
+                    missing += t
+                }
             }
             if (missing.isEmpty()) return@withContext result
 
+            var dirty = false
+            var reccoRateLimited = false
+
+            // Stage 1a: ReccoBeats batch lookup by Spotify ID (up to 40 per call)
             for (batch in missing.chunked(40)) {
+                if (reccoRateLimited) break
                 try {
-                    val joined = batch.joinToString(",") { encode(it) }
+                    val joined = batch.joinToString(",") { encode(it.id) }
                     val req = Request.Builder()
                         .url("https://api.reccobeats.com/v1/audio-features?ids=$joined")
                         .header("Accept", "application/json")
@@ -365,13 +406,11 @@ class SpotifyApiClient(
                         .build()
                     val body = externalHttpClient.newCall(req).execute().use { resp ->
                         if (resp.code == 429) {
-                            diag("ReccoBeats audio-features rate limited (429) — skipping remaining batches")
-                            return@withContext result
-                        }
-                        if (!resp.isSuccessful) {
-                            diag("ReccoBeats audio-features HTTP ${resp.code}")
+                            reccoRateLimited = true
+                            diag("ReccoBeats rate limited (429) — moving to fallbacks")
                             return@use null
                         }
+                        if (!resp.isSuccessful) return@use null
                         resp.body?.string()
                     } ?: continue
 
@@ -388,15 +427,123 @@ class SpotifyApiClient(
                         if (spotifyId.isBlank()) continue
                         val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: continue
                         val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull ?: continue
-                        val bpm = tempo.roundToInt().coerceIn(0, 300)
+                        val bpm = tempo.roundToInt().coerceIn(0, 300).takeIf { it > 0 }
                         val tempoNorm = ((tempo - 60.0) / 140.0).coerceIn(0.0, 1.0)
                         val intensity = ((energy * 0.72 + tempoNorm * 0.28) * 100.0).roundToInt().coerceIn(0, 100)
-                        val pair = intensity to bpm
-                        audioFeaturesCache[spotifyId] = pair
-                        result[spotifyId] = pair
+                        val entry = CachedAudioFeature(intensityScore = intensity, bpm = bpm, source = "Audio")
+                        audioFeaturesCache[spotifyId] = entry
+                        result[spotifyId] = AudioFeatureResult(intensity, bpm, "Audio")
+                        dirty = true
                     }
                 } catch (e: Exception) {
-                    diag("ReccoBeats audio-features lookup skipped: ${e.message}")
+                    diag("ReccoBeats ID lookup skipped: ${e.message}")
+                }
+            }
+
+            // Stage 1b: ReccoBeats batch lookup by ISRC for tracks that missed by Spotify ID
+            val missingByIsrc = missing.filter { !result.containsKey(it.id) && !it.isrc.isNullOrBlank() }
+            if (missingByIsrc.isNotEmpty() && !reccoRateLimited) {
+                val idByIsrc = missingByIsrc.groupBy { it.isrc!!.uppercase().trim() }
+                for (batch in idByIsrc.keys.toList().chunked(40)) {
+                    if (reccoRateLimited) break
+                    try {
+                        val joined = batch.joinToString(",") { encode(it) }
+                        val req = Request.Builder()
+                            .url("https://api.reccobeats.com/v1/audio-features?ids=$joined")
+                            .header("Accept", "application/json")
+                            .get()
+                            .build()
+                        val body = externalHttpClient.newCall(req).execute().use { resp ->
+                            if (resp.code == 429) {
+                                reccoRateLimited = true
+                                return@use null
+                            }
+                            if (!resp.isSuccessful) return@use null
+                            resp.body?.string()
+                        } ?: continue
+
+                        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: continue
+                        val content = root.arr("content") ?: JsonArray(emptyList())
+                        for (el in content) {
+                            val item = el as? JsonObject ?: continue
+                            val isrc = item.str("isrc")?.uppercase()?.trim() ?: continue
+                            val matchedTracks = idByIsrc[isrc] ?: continue
+                            val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: continue
+                            val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull ?: continue
+                            val bpm = tempo.roundToInt().coerceIn(0, 300).takeIf { it > 0 }
+                            val tempoNorm = ((tempo - 60.0) / 140.0).coerceIn(0.0, 1.0)
+                            val intensity = ((energy * 0.72 + tempoNorm * 0.28) * 100.0).roundToInt().coerceIn(0, 100)
+                            val entry = CachedAudioFeature(intensityScore = intensity, bpm = bpm, source = "Audio")
+                            matchedTracks.forEach { t ->
+                                audioFeaturesCache[t.id] = entry
+                                result[t.id] = AudioFeatureResult(intensity, bpm, "Audio")
+                            }
+                            dirty = true
+                        }
+                    } catch (e: Exception) {
+                        diag("ReccoBeats ISRC lookup skipped: ${e.message}")
+                    }
+                }
+            }
+
+            // Stage 2: Deezer public BPM fallback for tracks still missing BPM (capped at 60 uncached per run)
+            val missingBpm = missing.filter {
+                (result[it.id]?.bpm == null) && it.name.isNotBlank() && it.artistName.isNotBlank()
+            }.take(MAX_DEEZER_BPM_LOOKUPS_PER_RUN)
+            if (missingBpm.isNotEmpty()) {
+                var deezerHits = 0
+                for (t in missingBpm) {
+                    try {
+                        val query = encode("${t.artistName} ${t.name}")
+                        val searchReq = Request.Builder()
+                            .url("https://api.deezer.com/search?q=$query&limit=1")
+                            .header("Accept", "application/json")
+                            .get()
+                            .build()
+                        val searchBody = externalHttpClient.newCall(searchReq).execute().use { resp ->
+                            if (!resp.isSuccessful) null else resp.body?.string()
+                        } ?: continue
+                        val dzId = runCatching {
+                            (json.parseToJsonElement(searchBody).jsonObject.arr("data")?.firstOrNull() as? JsonObject)?.long("id")
+                        }.getOrNull() ?: continue
+
+                        val trackReq = Request.Builder()
+                            .url("https://api.deezer.com/track/$dzId")
+                            .header("Accept", "application/json")
+                            .get()
+                            .build()
+                        val trackBody = externalHttpClient.newCall(trackReq).execute().use { resp ->
+                            if (!resp.isSuccessful) null else resp.body?.string()
+                        } ?: continue
+                        val dzBpm = runCatching {
+                            (json.parseToJsonElement(trackBody).jsonObject["bpm"] as? JsonPrimitive)?.doubleOrNull
+                        }.getOrNull()
+                        if (dzBpm != null && dzBpm > 0.0) {
+                            val bpmInt = dzBpm.roundToInt().coerceIn(40, 260)
+                            val existing = result[t.id]
+                            val entry = CachedAudioFeature(
+                                intensityScore = existing?.intensityScore,
+                                bpm = bpmInt,
+                                source = existing?.source ?: "Deezer BPM"
+                            )
+                            audioFeaturesCache[t.id] = entry
+                            result[t.id] = AudioFeatureResult(entry.intensityScore, entry.bpm, entry.source)
+                            dirty = true
+                            deezerHits++
+                        }
+                    } catch (_: Exception) {
+                        // Best-effort
+                    }
+                }
+                if (deezerHits > 0) {
+                    diag("Deezer BPM fallback resolved $deezerHits/${missingBpm.size} missing track(s)")
+                }
+            }
+
+            if (dirty && audioFeaturesDiskFile != null) {
+                runCatching {
+                    audioFeaturesDiskFile.parentFile?.mkdirs()
+                    audioFeaturesDiskFile.writeText(json.encodeToString(audioFeaturesCache.toMap()))
                 }
             }
             result
@@ -1010,6 +1157,7 @@ class SpotifyApiClient(
         val album = t.obj("album")
         val albumName = album?.str("name")
         val releaseYear = album?.str("release_date")?.take(4)?.toIntOrNull()
+        val isrc = t.obj("external_ids")?.str("isrc")?.takeIf { it.isNotBlank() }
         val images = album?.arr("images")
         val artUrl = images?.lastOrNull()?.jsonObject?.str("url")
             ?: images?.firstOrNull()?.jsonObject?.str("url")
@@ -1021,7 +1169,8 @@ class SpotifyApiClient(
             albumName = albumName,
             albumArtUrl = artUrl,
             durationMs = t.long("duration_ms") ?: 0L,
-            releaseYear = releaseYear
+            releaseYear = releaseYear,
+            isrc = isrc
         )
     }
 
@@ -1060,5 +1209,6 @@ class SpotifyApiClient(
     companion object {
         private const val MAX_INLINE_RATE_LIMIT_WAIT_SEC = 30L
         private const val MAX_RATE_LIMIT_RETRIES = 2
+        private const val MAX_DEEZER_BPM_LOOKUPS_PER_RUN = 60
     }
 }

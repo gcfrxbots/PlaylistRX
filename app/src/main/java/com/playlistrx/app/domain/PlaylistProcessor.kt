@@ -341,13 +341,48 @@ class PlaylistProcessor(
                 if (eff.filters.intensityFilterEnabled) {
                     val needAudio = trackIds.distinct()
                         .filter { cache[it]?.intensityScore == null && !intensityEnrichedTrackIds.contains(it) }
+                        .mapNotNull { cache[it] }
                     if (needAudio.isNotEmpty()) {
-                        log("Fetching intensity/BPM for ${needAudio.size} track(s) via ReccoBeats…")
-                        val audioMap = gateway.getAudioFeatures(needAudio)
-                        intensityEnrichedTrackIds.addAll(needAudio)
-                        audioMap.forEach { (tid, pair) ->
+                        log("Fetching BPM/intensity for ${needAudio.size} track(s) (ReccoBeats + ISRC + Deezer)…")
+                        val audioMap = gateway.getAudioFeaturesForTracks(needAudio)
+                        intensityEnrichedTrackIds.addAll(needAudio.map { it.id })
+                        audioMap.forEach { (tid, res) ->
                             val meta = cache[tid] ?: return@forEach
-                            cache[tid] = meta.copy(intensityScore = pair.first, bpm = pair.second)
+                            cache[tid] = meta.copy(
+                                intensityScore = res.intensityScore ?: meta.intensityScore,
+                                bpm = res.bpm ?: meta.bpm,
+                                intensitySource = res.source ?: meta.intensitySource
+                            )
+                        }
+                    }
+
+                    // Ensure genres are fetched for tracks still missing intensityScore so baseline genre estimate can fill in
+                    val stillMissingIntensity = trackIds.distinct().filter { cache[it]?.intensityScore == null }
+                    if (stillMissingIntensity.isNotEmpty()) {
+                        val missingGenreArtists = stillMissingIntensity
+                            .mapNotNull { cache[it]?.artistId?.takeIf(String::isNotBlank) }
+                            .distinct()
+                            .filterNot { genreEnrichedArtistIds.contains(it) }
+                        if (missingGenreArtists.isNotEmpty()) {
+                            log("Fetching genres for ${missingGenreArtists.size} artist(s) for baseline intensity estimate…")
+                            val genresByArtist = gateway.getArtistsGenres(missingGenreArtists)
+                            genreEnrichedArtistIds.addAll(missingGenreArtists)
+                            cache.entries.toList().forEach { (tid, meta) ->
+                                val aid = meta.artistId ?: return@forEach
+                                val g = genresByArtist[aid] ?: return@forEach
+                                if (g.isNotEmpty()) cache[tid] = meta.copy(artistGenres = g)
+                            }
+                        }
+                        var estimatedCount = 0
+                        for (tid in stillMissingIntensity) {
+                            val meta = cache[tid] ?: continue
+                            val est = GenreIntensityEstimator.estimateIntensity(meta.artistGenres, meta.bpm) ?: continue
+                            val src = if (meta.bpm != null) "BPM + Genre est." else "Genre est."
+                            cache[tid] = meta.copy(intensityScore = est, intensitySource = src)
+                            estimatedCount++
+                        }
+                        if (estimatedCount > 0) {
+                            log("Estimated baseline intensity for $estimatedCount track(s) using artist genres")
                         }
                     }
                 }
@@ -1095,8 +1130,17 @@ class PlaylistProcessor(
         val masterEff = settings.resolveFor(ManagedPlaylistRole.MASTER)
         val radioEff = settings.resolveFor(ManagedPlaylistRole.RADIO)
         val tooMuchEff = settings.resolveFor(ManagedPlaylistRole.TOO_MUCH)
+        val customEffs = settings.customPlaylists.associate { it.id to settings.resolveForCustom(it) }
+        val customIds = linkedMapOf<String, String?>()
+        val customTrackLists = linkedMapOf<String, List<String>>()
+        settings.customPlaylists.forEach { custom ->
+            val pid = gateway.findPlaylistIdByName(custom.displayName())
+            customIds[custom.id] = pid
+            customTrackLists[custom.id] = if (pid != null) gateway.getPlaylistTracks(pid) else emptyList()
+        }
 
-        val needsPersonalIndex = listOf(masterEff, radioEff, tooMuchEff).any {
+        val allEffs = listOf(masterEff, radioEff, tooMuchEff) + customEffs.values
+        val needsPersonalIndex = allEffs.any {
             it.weighting.notInUserPlaylistsBaseWeight != it.weighting.baseWeight
         }
         val userPlaylistTrackIds: Set<String>? = if (needsPersonalIndex) {
@@ -1116,8 +1160,42 @@ class PlaylistProcessor(
             indexed
         } else null
 
-        val allUnique = (masterTracks + radioTracks + tooMuchTracks).distinct()
-        val trackInfo = if (allUnique.isNotEmpty()) gateway.getTracksInfo(allUnique) else emptyMap()
+        val allUnique = (masterTracks + radioTracks + tooMuchTracks + customTrackLists.values.flatten()).distinct()
+        val trackInfo = if (allUnique.isNotEmpty()) gateway.getTracksInfo(allUnique).toMutableMap() else mutableMapOf()
+
+        val needGenres = allEffs.any { it.filters.hasActiveGenreFilter } ||
+            allEffs.any { it.filters.intensityFilterEnabled }
+        if (allEffs.any { it.filters.intensityFilterEnabled } && allUnique.isNotEmpty()) {
+            val audioMap = gateway.getAudioFeaturesForTracks(allUnique.mapNotNull { trackInfo[it] })
+            audioMap.forEach { (tid, res) ->
+                val meta = trackInfo[tid] ?: return@forEach
+                trackInfo[tid] = meta.copy(
+                    intensityScore = res.intensityScore ?: meta.intensityScore,
+                    bpm = res.bpm ?: meta.bpm,
+                    intensitySource = res.source ?: meta.intensitySource
+                )
+            }
+        }
+        if (needGenres) {
+            val artistIds = trackInfo.values.mapNotNull { it.artistId?.takeIf(String::isNotBlank) }.distinct()
+            if (artistIds.isNotEmpty()) {
+                val genresByArtist = gateway.getArtistsGenres(artistIds)
+                trackInfo.entries.toList().forEach { (tid, meta) ->
+                    val aid = meta.artistId ?: return@forEach
+                    val g = genresByArtist[aid] ?: return@forEach
+                    if (g.isNotEmpty()) trackInfo[tid] = meta.copy(artistGenres = g)
+                }
+            }
+        }
+        if (allEffs.any { it.filters.intensityFilterEnabled }) {
+            trackInfo.entries.toList().forEach { (tid, meta) ->
+                if (meta.intensityScore == null) {
+                    val est = GenreIntensityEstimator.estimateIntensity(meta.artistGenres, meta.bpm) ?: return@forEach
+                    val src = if (meta.bpm != null) "BPM + Genre est." else "Genre est."
+                    trackInfo[tid] = meta.copy(intensityScore = est, intensitySource = src)
+                }
+            }
+        }
 
         val tooMuchCounts = linkedMapOf<String, Int>()
         for (tid in tooMuchTracks) tooMuchCounts[tid] = (tooMuchCounts[tid] ?: 0) + 1
@@ -1128,7 +1206,7 @@ class PlaylistProcessor(
         val artistTooMuchCounts = WeightCalculator.computeArtistTooMuchCounts(tooMuchTracks, trackInfo)
             .filterKeys { it.trim().lowercase() !in ignoredOverplayed }
 
-        val snapshots = mapOf(
+        val snapshots = linkedMapOf(
             ManagedPlaylistRole.MASTER.name to buildSnapshot(
                 role = ManagedPlaylistRole.MASTER,
                 playlistId = masterId,
@@ -1182,6 +1260,28 @@ class PlaylistProcessor(
                 userPlaylistTrackIds = userPlaylistTrackIds
             )
         )
+        settings.customPlaylists.forEach { custom ->
+            val cEff = customEffs[custom.id] ?: settings.resolveForCustom(custom)
+            val cPid = customIds[custom.id]
+            snapshots["CUSTOM_${custom.id}"] = buildSnapshot(
+                role = ManagedPlaylistRole.MASTER,
+                playlistId = cPid,
+                name = custom.displayName(),
+                description = if (cPid != null) custom.description else "Not created yet — tap Run Now",
+                trackIds = customTrackLists[custom.id].orEmpty(),
+                trackInfo = trackInfo,
+                topPositions = topPositions,
+                tooMuchCounts = tooMuchCounts,
+                artistTooMuchCounts = artistTooMuchCounts,
+                autoBlacklisted = WeightCalculator.computeAutoBlacklistedArtists(
+                    artistTooMuchCounts, cEff.weighting.artistBlacklistMinSongs
+                ),
+                effective = cEff,
+                updatedAt = nowMs,
+                userPlaylistTrackIds = userPlaylistTrackIds,
+                customPlaylistId = custom.id
+            )
+        }
         logs += "${syncStamp()} Synced ${masterTracks.size} Master · ${radioTracks.size} Radio · ${tooMuchTracks.size} Songs I Hear Too Much (${gateway.apiCallCount} API calls)"
         return Triple(user, snapshots, logs)
     }

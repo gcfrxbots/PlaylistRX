@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.playlistrx.app.domain.TrackFilterConfig
+import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
@@ -44,6 +45,12 @@ import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
 import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
+import com.playlistrx.app.ui.theme.WeightHealthy
+import com.playlistrx.app.ui.theme.WeightHealthyWash
+import com.playlistrx.app.ui.theme.WeightModerate
+import com.playlistrx.app.ui.theme.WeightModerateWash
+import com.playlistrx.app.ui.theme.WeightZero
+import com.playlistrx.app.ui.theme.WeightZeroWash
 import kotlin.math.roundToInt
 
 private val QUICK_GENRES = listOf(
@@ -329,5 +336,144 @@ fun TrackFiltersEditor(
                 )
             }
         }
+    }
+}
+
+/**
+ * Displays the track's actual values for every filter currently active on the selected playlist,
+ * along with a PASS / OUTSIDE / NO DATA badge so the user can immediately see why a song was
+ * kept or penalized.
+ */
+@Composable
+fun ActiveFilterValuesSection(
+    track: TrackMetadata,
+    filters: TrackFilterConfig,
+    modifier: Modifier = Modifier
+) {
+    if (!filters.hasAnyActiveFilter) return
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(RxCanvas)
+            .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "ACTIVE FILTER CHECK",
+            fontFamily = RxMonoFont,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            color = RxRedBright
+        )
+
+        var shownAny = false
+
+        if (filters.hasActiveGenreFilter) {
+            shownAny = true
+            val allowedClean = filters.allowedGenres.map { it.trim() }.filter { it.isNotEmpty() }
+            val hasData = track.artistGenres.isNotEmpty()
+            val matched = hasData && track.artistGenres.any { g ->
+                allowedClean.any { allowed -> g.contains(allowed, ignoreCase = true) }
+            }
+            val valueText = if (hasData) track.artistGenres.take(4).joinToString(", ") else "Unavailable"
+            FilterCheckRow(
+                label = "Genre",
+                valueText = valueText,
+                ruleText = "Allowed: ${allowedClean.joinToString(", ")}",
+                status = when {
+                    !hasData -> "NO DATA"
+                    matched -> "PASS"
+                    else -> "OUTSIDE"
+                }
+            )
+        }
+
+        if (filters.hasActiveYearFilter) {
+            if (shownAny) RxDivider()
+            shownAny = true
+            val year = track.releaseYear
+            val hasData = year != null
+            val tooOld = year != null && filters.minReleaseYear != null && year < filters.minReleaseYear
+            val tooNew = year != null && filters.maxReleaseYear != null && year > filters.maxReleaseYear
+            val passed = hasData && !tooOld && !tooNew
+            FilterCheckRow(
+                label = "Release Year",
+                valueText = year?.toString() ?: "Unavailable",
+                ruleText = "Allowed: ${filters.minReleaseYear ?: "Any"}–${filters.maxReleaseYear ?: "Any"}",
+                status = when {
+                    !hasData -> "NO DATA"
+                    passed -> "PASS"
+                    else -> "OUTSIDE"
+                }
+            )
+        }
+
+        if (filters.intensityFilterEnabled) {
+            if (shownAny) RxDivider()
+            val hasIntensity = track.intensityScore != null
+            val hasBpm = track.bpm != null
+            val hasData = hasIntensity || hasBpm
+            val intensityOutside = track.intensityScore != null &&
+                (track.intensityScore < filters.minIntensity || track.intensityScore > filters.maxIntensity)
+            val bpmOutside = track.bpm != null && (
+                (filters.minBpm != null && track.bpm < filters.minBpm) ||
+                    (filters.maxBpm != null && track.bpm > filters.maxBpm)
+                )
+            val valueParts = buildList {
+                track.intensityScore?.let { score ->
+                    val srcNote = track.intensitySource?.takeIf { it.isNotBlank() && it != "Audio" }
+                    add(if (srcNote != null) "$score/100 ($srcNote)" else "$score/100")
+                }
+                track.bpm?.let { add("$it BPM") }
+            }
+            val bpmRule = if (filters.minBpm != null || filters.maxBpm != null) {
+                " · ${filters.minBpm ?: "Any"}–${filters.maxBpm ?: "Any"} BPM"
+            } else ""
+            FilterCheckRow(
+                label = "Intensity / BPM",
+                valueText = if (valueParts.isNotEmpty()) valueParts.joinToString(" · ") else "Unavailable",
+                ruleText = "Allowed: ${filters.minIntensity}–${filters.maxIntensity}/100$bpmRule",
+                status = when {
+                    !hasData -> "NO DATA"
+                    intensityOutside || bpmOutside -> "OUTSIDE"
+                    else -> "PASS"
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterCheckRow(
+    label: String,
+    valueText: String,
+    ruleText: String,
+    status: String
+) {
+    val (fg, bg) = when (status) {
+        "PASS" -> WeightHealthy to WeightHealthyWash
+        "OUTSIDE" -> WeightZero to WeightZeroWash
+        else -> WeightModerate to WeightModerateWash
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = "$label: $valueText",
+                style = MaterialTheme.typography.titleSmall.copy(color = RxInk)
+            )
+            Text(
+                text = ruleText,
+                style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
+            )
+        }
+        RxBadgeTag(text = status, fg = fg, bg = bg)
     }
 }

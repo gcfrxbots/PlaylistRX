@@ -5,6 +5,12 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.SpotifyUserProfile
 import com.playlistrx.app.domain.TrackMetadata
 
+data class AudioFeatureResult(
+    val intensityScore: Int? = null,
+    val bpm: Int? = null,
+    val source: String? = null
+)
+
 /**
  * Abstraction over Spotify Web API operations used by [com.playlistrx.app.domain.PlaylistProcessor]
  * so the processor is cleanly unit-testable with a fake implementation.
@@ -36,6 +42,16 @@ interface SpotifyGateway {
 
     /** Returns map of Spotify track ID -> Pair(intensityScore 0..100, bpm). */
     suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> = emptyMap()
+
+    /**
+     * Multi-source BPM & Intensity lookup (ReccoBeats ID + ISRC -> Deezer BPM fallback).
+     * Defaults to calling [getAudioFeatures] for backwards compatibility with test fakes.
+     */
+    suspend fun getAudioFeaturesForTracks(tracks: List<TrackMetadata>): Map<String, AudioFeatureResult> {
+        return getAudioFeatures(tracks.map { it.id }).mapValues { (_, pair) ->
+            AudioFeatureResult(intensityScore = pair.first, bpm = pair.second, source = "Audio")
+        }
+    }
 
     /** Returns list of similar artists as Pair(spotifyArtistIdOrNull, artistName). */
     suspend fun getSimilarArtists(artistId: String, artistName: String): List<Pair<String?, String>> = emptyList()

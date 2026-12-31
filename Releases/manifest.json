@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-31T19:51:43Z",
+  "updatedAtUtc": "2026-12-31T21:18:51Z",
   "app": {
-    "versionCode": 17,
-    "versionName": "1.6.0",
+    "versionCode": 18,
+    "versionName": "1.6.1",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "ca836d959742acbae0a45d541b663a634ae97b4f369eec6d2c8675de20b6c9b2",
-    "sizeBytes": 10050449,
-    "notes": "Major update: Custom [RX] Playlists with 12 handmade prescription-paper music covers and optional Radio-style New Music mode; Genre, Release Year, and Intensity/BPM filters (via ReccoBeats, off by default, configurable globally and per playlist with -10 default penalty); and Similar Artist Hops for Radio and Custom playlists (Spotify related artists with Deezer public API fallback)."
+    "sha256": "bb5f4a962d094cb682bf92d8f6da8765cf5793e805aab3e1e073a55635ee84ec",
+    "sizeBytes": 10066833,
+    "notes": "Added Active Filter Check card (PASS / OUTSIDE / NO DATA) showing each song's actual Genre, Release Year, and Intensity/BPM values when inspecting songs; added persistent on-disk BPM/intensity cache with ReccoBeats ID + ISRC lookup, Deezer BPM fallback, and baseline genre intensity estimation (clearly labeled as Genre est. / BPM + Genre est.); and synced custom playlists with active filter enrichment."
   }
 }

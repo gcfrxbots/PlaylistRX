@@ -46,7 +46,8 @@ class PlaylistRxApp : Application() {
         authManager = SpotifyAuthManager(this, tokenStore)
         apiClient = SpotifyApiClient(
             authManager = authManager,
-            clientIdProvider = { settingsRepository.getSettings().spotifyClientId }
+            clientIdProvider = { settingsRepository.getSettings().spotifyClientId },
+            cacheDir = filesDir
         )
         processor = PlaylistProcessor(
             gateway = apiClient,

@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 17,
-  "versionName": "1.6.0",
+  "versionCode": 18,
+  "versionName": "1.6.1",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Added Custom [RX] Playlists with 12 handmade covers and New Music mode, Genre/Release Year/Intensity/BPM content filters (off by default, ReccoBeats powered), and Similar Artist Hops (Spotify + Deezer fallback).",
-  "sha256": "ca836d959742acbae0a45d541b663a634ae97b4f369eec6d2c8675de20b6c9b2",
-  "publishedAt": "2026-12-31T19:51:43Z"
+  "releaseNotes": "Added Active Filter Check card on song inspection, ReccoBeats ISRC + Deezer BPM fallback with on-disk caching, genre-based baseline intensity estimation, and custom playlist filter enrichment during sync.",
+  "sha256": "bb5f4a962d094cb682bf92d8f6da8765cf5793e805aab3e1e073a55635ee84ec",
+  "publishedAt": "2026-12-31T21:18:51Z"
 }

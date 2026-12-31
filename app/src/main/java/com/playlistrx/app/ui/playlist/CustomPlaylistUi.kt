@@ -66,6 +66,7 @@ import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightEvaluation
+import com.playlistrx.app.ui.components.ActiveFilterValuesSection
 import com.playlistrx.app.ui.components.CustomCoverPreset
 import com.playlistrx.app.ui.components.OverrideToggleHeader
 import com.playlistrx.app.ui.components.PaperContentEndPadding
@@ -817,7 +818,14 @@ fun CustomPlaylistDetailView(
     detailSheet?.let { (track, eval, reason) ->
         ModalBottomSheet(onDismissRequest = { detailSheet = null }, containerColor = RxSurface, contentColor = RxInk) {
             val (fg, bg) = weightColors(eval.finalWeight, eval.isBlacklisted)
-            Column(modifier = Modifier.fillMaxWidth().padding(20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(track.name, style = MaterialTheme.typography.titleLarge)
                 Text(track.artistName, style = MaterialTheme.typography.bodyMedium)
                 val metaParts = buildList {
@@ -833,6 +841,9 @@ fun CustomPlaylistDetailView(
                     Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(WeightZeroWash).border(1.dp, RxRed, RoundedCornerShape(4.dp)).padding(10.dp)) {
                         Text(reason, style = MaterialTheme.typography.bodySmall.copy(color = WeightZero))
                     }
+                }
+                if (effective.filters.hasAnyActiveFilter) {
+                    ActiveFilterValuesSection(track = track, filters = effective.filters)
                 }
                 Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(bg).border(1.dp, fg.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(12.dp)) {
                     Text("Weight: ${WeightCalculator.trimNum(eval.finalWeight)} (${(eval.inclusionProbability * 100).roundToInt()}% chance)", fontFamily = RxMonoFont, fontWeight = FontWeight.Bold, color = fg)

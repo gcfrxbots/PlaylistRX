@@ -14,7 +14,9 @@ data class TrackMetadata(
     val releaseYear: Int? = null,
     val artistGenres: List<String> = emptyList(),
     val intensityScore: Int? = null,
-    val bpm: Int? = null
+    val bpm: Int? = null,
+    val isrc: String? = null,
+    val intensitySource: String? = null
 )
 
 @Serializable

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -68,6 +69,7 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.PlaylistTrackEntry
 import com.playlistrx.app.domain.RejectedTrackEntry
 import com.playlistrx.app.domain.TopTracksTimeRange
+import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightEvaluation
@@ -87,6 +89,7 @@ import com.playlistrx.app.ui.components.RxEditableChipList
 import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
+import com.playlistrx.app.ui.components.ActiveFilterValuesSection
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
@@ -1688,7 +1691,7 @@ private fun PlaylistDetailView(
             containerColor = RxSurface,
             contentColor = RxInk
         ) {
-            WeightBreakdownSheet(item)
+            WeightBreakdownSheet(item, activeFilters = settings.resolveFor(selectedRole).filters)
         }
     }
 
@@ -1885,12 +1888,16 @@ private fun RejectedRuledRow(
 }
 
 @Composable
-private fun WeightBreakdownSheet(item: SheetSelection) {
+private fun WeightBreakdownSheet(
+    item: SheetSelection,
+    activeFilters: TrackFilterConfig
+) {
     val eval = item.evaluation
     val (fg, bg) = weightColors(eval.finalWeight, eval.isBlacklisted)
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 10.dp)
             .padding(bottom = 28.dp)
     ) {
@@ -1947,6 +1954,14 @@ private fun WeightBreakdownSheet(item: SheetSelection) {
                     )
                 }
             }
+        }
+
+        if (activeFilters.hasAnyActiveFilter) {
+            ActiveFilterValuesSection(
+                track = item.track,
+                filters = activeFilters,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
         }
 
         Row(

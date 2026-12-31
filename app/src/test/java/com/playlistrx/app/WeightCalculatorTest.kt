@@ -1,6 +1,7 @@
 package com.playlistrx.app
 
 import com.playlistrx.app.domain.AppSettings
+import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistOverrideConfig
 import com.playlistrx.app.domain.TrackFilterConfig
@@ -250,5 +251,18 @@ class WeightCalculatorTest {
         val intEval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), intEff)
         assertEquals(4f, intEval.finalWeight, 0.01f)
         assertTrue(intEval.breakdown.any { it.label == "Intensity / BPM" })
+    }
+
+    @Test
+    fun genreIntensityEstimatorScoresHeavyVsChillAndBlendsBpm() {
+        val metal = GenreIntensityEstimator.estimateIntensity(listOf("groove metal", "alternative metal"))
+        val chill = GenreIntensityEstimator.estimateIntensity(listOf("ambient", "lo-fi"))
+        assertTrue("Expected heavy metal >= 80, got $metal", metal != null && metal >= 80)
+        assertTrue("Expected ambient/lo-fi <= 30, got $chill", chill != null && chill <= 30)
+
+        val blended = GenreIntensityEstimator.estimateIntensity(listOf("rock"), bpm = 180)
+        assertTrue("Expected fast rock > 70, got $blended", blended != null && blended > 70)
+
+        assertEquals(null, GenreIntensityEstimator.estimateIntensity(emptyList(), bpm = null))
     }
 }
