@@ -215,12 +215,9 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
             loadingPlaylists = loadingPlaylists,
             onUpdateSettings = viewModel::updateSettings,
             onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
-            onComplete = { runNow ->
+            onComplete = {
                 manualWizardOpen = false
                 viewModel.markInitialSetupCompleted()
-                if (runNow) {
-                    viewModel.runPrescriptionNow()
-                }
             }
         )
     }

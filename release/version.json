@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 11,
-  "versionName": "1.5.0",
+  "versionCode": 12,
+  "versionName": "1.5.1",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Removed Discover Weekly, added 4-screen Initial Setup Wizard, added Too Much weight/blacklist sliders, and clarified weight settings wording.",
-  "sha256": "d81c2db4cf8d21b6dd3e7b68c16f315892569dbef4f62f34fa80fbec5e4e5650",
-  "publishedAt": "2026-12-31T15:05:27Z"
+  "releaseNotes": "Polished 5-step Initial Setup Wizard formatting, removed Done & Run Now, added Step 2 read-only note, and added Step 5 (customization, search, and GitHub auto-updater).",
+  "sha256": "77f70edef32dfe2bb8faa0ac555194c261bb371be756b51c516c442a8547d145",
+  "publishedAt": "2026-12-31T15:20:06Z"
 }

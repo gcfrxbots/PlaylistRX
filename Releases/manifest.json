@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-31T15:05:27Z",
+  "updatedAtUtc": "2026-12-31T15:20:06Z",
   "app": {
-    "versionCode": 11,
-    "versionName": "1.5.0",
+    "versionCode": 12,
+    "versionName": "1.5.1",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "d81c2db4cf8d21b6dd3e7b68c16f315892569dbef4f62f34fa80fbec5e4e5650",
+    "sha256": "77f70edef32dfe2bb8faa0ac555194c261bb371be756b51c516c442a8547d145",
     "sizeBytes": 9131141,
-    "notes": "Removed Discover Weekly integration, added the 4-screen Initial Setup Wizard (auto-shown after first login and relaunchable from Settings), added Too Much weight impact & auto-blacklist sliders under Songs I Hear Too Much settings, and reworded weight settings for clearer plain-English descriptions."
+    "notes": "Polished the 5-step Initial Setup Wizard formatting and button sizing, removed the Done & Run Now button, added the Step 2 read-only safety note, and added Step 5 covering per-playlist customization, search/rejections, and the GitHub auto-updater."
   }
 }

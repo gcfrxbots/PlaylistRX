@@ -27,9 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +80,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 /**
- * 4-screen Initial Setup Wizard styled like a printed PlaylistRX prescription pad sheet.
+ * 5-screen Initial Setup Wizard styled like a printed PlaylistRX prescription pad sheet.
  * Shown automatically once after first Spotify login, and relaunchable anytime from Settings.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,9 +91,9 @@ fun InitialSetupWizardDialog(
     loadingPlaylists: Boolean,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onLoadPlaylists: () -> Unit,
-    onComplete: (runNow: Boolean) -> Unit
+    onComplete: () -> Unit
 ) {
-    var step by remember { mutableIntStateOf(0) } // 0..3
+    var step by remember { mutableIntStateOf(0) } // 0..4
     var showSourcePicker by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val context = LocalContext.current
@@ -101,6 +101,10 @@ fun InitialSetupWizardDialog(
 
     var batteryUnrestricted by remember { mutableStateOf(RefillScheduler.isIgnoringBatteryOptimizations(context)) }
     var exactAlarmAllowed by remember { mutableStateOf(RefillScheduler.canScheduleExactAlarms(context)) }
+
+    LaunchedEffect(step) {
+        scrollState.scrollTo(0)
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -128,7 +132,8 @@ fun InitialSetupWizardDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp),
+                .padding(vertical = 20.dp)
+                .heightIn(max = 640.dp),
             shape = RoundedCornerShape(6.dp),
             color = RxCanvas,
             border = BorderStroke(1.5.dp, RxBorder)
@@ -163,15 +168,18 @@ fun InitialSetupWizardDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "SETUP · STEP ${step + 1} / 4",
+                        text = "SETUP · STEP ${step + 1} / 5",
                         fontFamily = RxMonoFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
                         color = RxRedBright
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        for (i in 0..3) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (i in 0..4) {
                             Box(
                                 modifier = Modifier
                                     .size(if (i == step) 8.dp else 6.dp)
@@ -180,14 +188,17 @@ fun InitialSetupWizardDialog(
                             )
                         }
                     }
-                    TextButton(onClick = { onComplete(false) }) {
-                        Text(
-                            text = "Skip",
-                            fontFamily = RxMonoFont,
-                            fontSize = 11.sp,
-                            color = RxTextSecondary
-                        )
-                    }
+                    Text(
+                        text = "Skip",
+                        fontFamily = RxMonoFont,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = RxTextSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { onComplete() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
                 }
 
                 PaperTearDivider(compact = true, modifier = Modifier.padding(horizontal = 16.dp))
@@ -204,24 +215,40 @@ fun InitialSetupWizardDialog(
                     when (step) {
                         0 -> {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(46.dp)
+                                        .size(44.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(RxSurface)
                                         .border(1.dp, RxBorder, RoundedCornerShape(8.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    RxIcons.RxMonogram(size = 32.dp)
+                                    RxIcons.RxMonogram(size = 30.dp)
                                 }
-                                Text(
-                                    text = "Welcome to PlaylistRX - The FIX your playlist needs!",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 19.sp),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Welcome to PlaylistRX",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 18.sp,
+                                            lineHeight = 22.sp
+                                        )
+                                    )
+                                    Text(
+                                        text = "The FIX your playlist needs!",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 13.sp,
+                                            color = RxRedBright,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    )
+                                }
                             }
 
                             Text(
@@ -233,6 +260,7 @@ fun InitialSetupWizardDialog(
                                     append(". It assigns each of your songs a weight from 10 to 1. When shuffling your playlist, it rolls based on the weight to determine if that song is shuffled into your playlist today (A weight of 6 has a 6/10 chance of being included). It decides this again each time it runs.")
                                 },
                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
                                     color = RxInk,
                                     lineHeight = 20.sp
                                 )
@@ -241,6 +269,7 @@ fun InitialSetupWizardDialog(
                             Text(
                                 text = "You can customize what impacts the weight, such as your top listened to songs, songs from artists you don't like, or songs you hear too much.",
                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
                                     color = RxTextSecondary,
                                     lineHeight = 20.sp
                                 )
@@ -337,7 +366,17 @@ fun InitialSetupWizardDialog(
                             Text(
                                 text = "This is your primary playlist. PlaylistRX will take all the songs from the playlist sources you choose below, then shuffle and add songs based on weight. It will change every time PlaylistRX runs.",
                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
                                     color = RxInk,
+                                    lineHeight = 20.sp
+                                )
+                            )
+
+                            Text(
+                                text = "PlaylistRX never edits any of your other playlists. Only playlists with the [RX] prefix are changed.",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    color = RxTextSecondary,
                                     lineHeight = 20.sp
                                 )
                             )
@@ -345,12 +384,19 @@ fun InitialSetupWizardDialog(
                             PaperTearDivider()
 
                             Text("Source Playlists", style = MaterialTheme.typography.titleSmall)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                settings.global.playlistsToInclude.forEach { name ->
-                                    RxBadgeTag(name, fg = RxInk, bg = RxSurfaceElevated)
+                            if (settings.global.playlistsToInclude.isEmpty()) {
+                                Text(
+                                    text = "No source playlists selected yet",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    settings.global.playlistsToInclude.forEach { name ->
+                                        RxBadgeTag(name, fg = RxInk, bg = RxSurfaceElevated)
+                                    }
                                 }
                             }
                             RxSecondaryButton(
@@ -385,6 +431,7 @@ fun InitialSetupWizardDialog(
                             Text(
                                 text = "This is the radio. PlaylistRX picks dozens of artists randomly from the songs in your source playlists, then adds some of the other top songs from that artist into Radio. You'll hear songs you know and songs from familiar artists without hearing completely random stuff.",
                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
                                     color = RxInk,
                                     lineHeight = 20.sp
                                 )
@@ -393,13 +440,22 @@ fun InitialSetupWizardDialog(
                             PaperTearDivider()
 
                             val estPool = settings.radio.numberOfRadioArtists * settings.radio.radioArtistSongs
-                            Text(
-                                text = "Estimated pool: ~$estPool songs before weight filtering",
-                                fontFamily = RxMonoFont,
-                                fontSize = 11.sp,
-                                color = RxRedBright,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(RxSurface)
+                                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Estimated pool: ~$estPool songs before weight filtering",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 11.sp,
+                                    color = RxRedBright,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             RxSliderRow(
                                 title = "Seed Artists",
                                 valueText = "${settings.radio.numberOfRadioArtists}",
@@ -423,7 +479,7 @@ fun InitialSetupWizardDialog(
                             )
                         }
 
-                        else -> {
+                        3 -> {
                             WizardPlaylistHeader(
                                 role = ManagedPlaylistRole.TOO_MUCH,
                                 title = settings.global.playlistNameFor(ManagedPlaylistRole.TOO_MUCH),
@@ -433,6 +489,7 @@ fun InitialSetupWizardDialog(
                             Text(
                                 text = "This playlist is for you to fill up. Any time you hear a song play that you're sick of hearing, just add it to this playlist in Spotify. PlaylistRX will know to lower the weight of that song so you'll hear it less. Add the same song multiple times and you'll hear it even less. Add multiple songs by the same artist and you'll hear less of that artist, or add $blThreshold songs by one artist to blacklist them entirely.",
                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
                                     color = RxInk,
                                     lineHeight = 20.sp
                                 )
@@ -448,7 +505,76 @@ fun InitialSetupWizardDialog(
                             ) {
                                 Text(
                                     text = "You can adjust all song penalties and the auto-blacklist threshold anytime inside Playlists → Songs I Hear Too Much → Settings, or in Settings → Global Settings.",
-                                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = RxTextSecondary,
+                                        lineHeight = 18.sp
+                                    )
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(RxSurface)
+                                        .border(1.dp, RxBorder, RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    RxIcons.MixerSliders(color = RxRed, size = 24.dp)
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "Customize & Stay Updated",
+                                        style = MaterialTheme.typography.titleLarge.copy(
+                                            fontSize = 18.sp,
+                                            lineHeight = 22.sp
+                                        )
+                                    )
+                                    Text(
+                                        text = "FINE-TUNE & AUTO-UPDATER",
+                                        fontFamily = RxMonoFont,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.8.sp,
+                                        color = RxRedBright
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "You can deeply customize the settings and weighting of each playlist individually, and search your playlists to see the weight of each song and why they were added or rejected.",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    color = RxInk,
+                                    lineHeight = 20.sp
+                                )
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(RxSurface)
+                                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = "This app does not auto-update from the Play store, but includes an auto-updater to pull from our github. Head to Settings > App & Account to update the app as needed.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp,
+                                        color = RxInk,
+                                        lineHeight = 20.sp
+                                    )
                                 )
                             }
                         }
@@ -462,34 +588,23 @@ fun InitialSetupWizardDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (step > 0) {
                         RxSecondaryButton(
                             text = "Back",
                             onClick = { step-- },
-                            modifier = Modifier.weight(0.8f)
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    if (step < 3) {
-                        RxPrimaryButton(
-                            text = "Next",
-                            onClick = { step++ },
-                            modifier = Modifier.weight(1.2f)
-                        )
-                    } else {
-                        RxSecondaryButton(
-                            text = "Done",
-                            onClick = { onComplete(false) },
-                            modifier = Modifier.weight(0.85f)
-                        )
-                        RxPrimaryButton(
-                            text = "Done & Run Now",
-                            onClick = { onComplete(true) },
-                            modifier = Modifier.weight(1.35f)
-                        )
-                    }
+                    RxPrimaryButton(
+                        text = if (step < 4) "Next" else "Done",
+                        onClick = {
+                            if (step < 4) step++ else onComplete()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -532,7 +647,10 @@ private fun WizardPlaylistHeader(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp)
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 18.sp,
+                    lineHeight = 22.sp
+                )
             )
             if (stamp != null) {
                 Spacer(Modifier.height(4.dp))
