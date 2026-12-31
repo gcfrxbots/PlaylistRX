@@ -2,6 +2,7 @@ package com.playlistrx.app.ui.playlist
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -253,10 +254,7 @@ private fun PlaylistDirectoryEntry(
             if (settings.master.includeRadioInMaster) append(" · + Radio")
             append(" · ${WeightCalculator.trimNum(effective.weightModifier)}× strict")
         }
-        ManagedPlaylistRole.RADIO -> buildString {
-            append("${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}")
-            if (settings.radio.includeDiscoverWeeklyInRadio) append(" · + DW")
-        }
+        ManagedPlaylistRole.RADIO -> "${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}"
         ManagedPlaylistRole.TOO_MUCH -> {
             val blCount = snapshot?.artistFatigue?.count { it.isBlacklisted } ?: 0
             "Read-only input · $blCount hidden artists"
@@ -594,7 +592,7 @@ private fun PlaylistDetailView(
                         .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
                         .padding(3.dp)
                 ) {
-                    val settingsLabel = if (overrideCount > 0) "Settings ($overrideCount ovr)" else "Settings"
+                    val settingsLabel = "Settings"
                     listOf("Songs (${tracks.size})", settingsLabel).forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Box(
@@ -956,6 +954,27 @@ private fun PlaylistDetailView(
                                             onUpdateSettings { it.copy(master = it.master.copy(includeRadioInMaster = c)) }
                                         }
                                     )
+                                    AnimatedVisibility(visible = settings.master.includeRadioInMaster) {
+                                        val estRadioSongs = (settings.radio.numberOfRadioArtists * settings.radio.radioArtistSongs).coerceAtLeast(1)
+                                        val mixCount = (settings.master.radioSongsToMixIntoMaster ?: estRadioSongs).coerceIn(0, estRadioSongs)
+                                        RxSliderRow(
+                                            title = "Radio songs to shuffle into Master",
+                                            valueText = if (mixCount >= estRadioSongs) "All ($estRadioSongs)" else "$mixCount",
+                                            value = mixCount.toFloat(),
+                                            valueRange = 0f..estRadioSongs.toFloat(),
+                                            subtitle = "Randomly picks up to $mixCount of the ~$estRadioSongs estimated Radio songs to shuffle into Master.",
+                                            onValueChange = { v ->
+                                                val picked = v.roundToInt().coerceIn(0, estRadioSongs)
+                                                onUpdateSettings {
+                                                    it.copy(
+                                                        master = it.master.copy(
+                                                            radioSongsToMixIntoMaster = if (picked >= estRadioSongs) null else picked
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
                                     RxToggleRow(
                                         title = "Shuffle Final Order",
                                         subtitle = "Randomizes the playlist order before saving to Spotify.",
@@ -1013,7 +1032,7 @@ private fun PlaylistDetailView(
                                 RxCard(accentBorder = true) {
                                     RxSectionHeader(
                                         "Radio Settings",
-                                        "Estimated pool: ~$estSongs songs before filtering & Discover Weekly"
+                                        "Estimated pool: ~$estSongs songs before weight filtering"
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     RxSliderRow(
@@ -1038,18 +1057,10 @@ private fun PlaylistDetailView(
                                     RxDivider()
                                     RxToggleRow(
                                         title = "Filter Radio Songs by Weight",
-                                        subtitle = "Skips overplayed songs instead of adding them back.",
+                                        subtitle = "Applies your weight penalties so overplayed songs show up less often.",
                                         checked = settings.radio.removeRadioSongsByWeight,
                                         onCheckedChange = { c ->
                                             onUpdateSettings { it.copy(radio = it.radio.copy(removeRadioSongsByWeight = c)) }
-                                        }
-                                    )
-                                    RxToggleRow(
-                                        title = "Include Discover Weekly",
-                                        subtitle = "Mixes your Spotify Discover Weekly into [RX] Radio if available.",
-                                        checked = settings.radio.includeDiscoverWeeklyInRadio,
-                                        onCheckedChange = { c ->
-                                            onUpdateSettings { it.copy(radio = it.radio.copy(includeDiscoverWeeklyInRadio = c)) }
                                         }
                                     )
                                     RxToggleRow(
@@ -1094,14 +1105,104 @@ private fun PlaylistDetailView(
                         }
                         ManagedPlaylistRole.TOO_MUCH -> {
                             item {
+                                val gw = settings.global.weighting
+                                val gMod = settings.global.weightModifier
+                                fun shuffleInPct(basePenalty: Float): Int {
+                                    val effBase = gw.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+                                    val after = (effBase - basePenalty * gMod).coerceIn(gw.minWeight, WeightCalculator.MAX_WEIGHT)
+                                    return if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
+                                }
+                                fun filteredOutPct(basePenalty: Float): Int = (100 - shuffleInPct(basePenalty)).coerceIn(0, 100)
                                 RxCard(accentBorder = true) {
-                                    RxSectionHeader("How Too Much Works")
+                                    RxSectionHeader("How Songs I Hear Too Much Works")
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = "PlaylistRX NEVER adds or removes songs from $playlistName. " +
-                                            "Add songs to it inside Spotify (add a song 2× or 3× for a stronger penalty). " +
-                                            "Adjust global penalties in Settings, or override them below for previewing.",
+                                            "Add songs to it inside Spotify (add the same song 2× or 3× for a stronger penalty). " +
+                                            "Adjust the global weight impact for this playlist below.",
                                         style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                RxCard {
+                                    RxSectionHeader(
+                                        "Songs I Hear Too Much Weight Impact",
+                                        "Global penalties applied to all [RX] playlists (${WeightCalculator.trimNum(gMod)}× multiplier)"
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    RxSliderRow(
+                                        title = "In \"Songs I Hear Too Much\" Once (1×)",
+                                        valueText = "-${WeightCalculator.trimNum(gw.tooMuchOncePenalty)}",
+                                        value = gw.tooMuchOncePenalty,
+                                        valueRange = 0f..10f,
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${filteredOutPct(gw.tooMuchOncePenalty)}% chance to be filtered out each run",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v))))
+                                            }
+                                        }
+                                    )
+                                    RxSliderRow(
+                                        title = "In \"Songs I Hear Too Much\" Twice (2×)",
+                                        valueText = "-${WeightCalculator.trimNum(gw.tooMuchTwicePenalty)}",
+                                        value = gw.tooMuchTwicePenalty,
+                                        valueRange = 0f..10f,
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${filteredOutPct(gw.tooMuchTwicePenalty)}% chance to be filtered out each run",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v))))
+                                            }
+                                        }
+                                    )
+                                    RxSliderRow(
+                                        title = "In \"Songs I Hear Too Much\" 3+ Times",
+                                        valueText = "-${WeightCalculator.trimNum(gw.tooMuchThreePlusPenalty)}",
+                                        value = gw.tooMuchThreePlusPenalty,
+                                        valueRange = 0f..10f,
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${filteredOutPct(gw.tooMuchThreePlusPenalty)}% chance to be filtered out each run",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v))))
+                                            }
+                                        }
+                                    )
+                                    RxDivider()
+                                    RxSliderRow(
+                                        title = "Artist I Hear Too Much 3x",
+                                        valueText = "-${WeightCalculator.trimNum(gw.artistTooMuchTier1Penalty)}",
+                                        value = gw.artistTooMuchTier1Penalty,
+                                        valueRange = 0f..10f,
+                                        subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(gw.artistTooMuchTier1Penalty)}% chance to be filtered out",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v))))
+                                            }
+                                        }
+                                    )
+                                    RxSliderRow(
+                                        title = "Artist I Hear Too Much 6x",
+                                        valueText = "-${WeightCalculator.trimNum(gw.artistTooMuchTier2Penalty)}",
+                                        value = gw.artistTooMuchTier2Penalty,
+                                        valueRange = 0f..10f,
+                                        subtitle = "All songs by an artist with 6 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(gw.artistTooMuchTier2Penalty)}% chance to be filtered out",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(artistTooMuchTier2Penalty = WeightCalculator.roundTenth(v))))
+                                            }
+                                        }
+                                    )
+                                    RxDivider()
+                                    RxSliderRow(
+                                        title = "Auto-Blacklist Artist After",
+                                        valueText = "${gw.artistBlacklistMinSongs}+ songs",
+                                        value = gw.artistBlacklistMinSongs.toFloat(),
+                                        valueRange = 3f..30f,
+                                        subtitle = "When an artist reaches this many songs in Songs I Hear Too Much, every song by them is hidden completely.",
+                                        onValueChange = { v ->
+                                            onUpdateSettings {
+                                                it.copy(global = it.global.copy(weighting = it.global.weighting.copy(artistBlacklistMinSongs = v.roundToInt())))
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -1127,9 +1228,9 @@ private fun PlaylistDetailView(
                             )
                             Spacer(Modifier.height(8.dp))
 
-                            // 1. Overall Strictness
+                            // 1. Weight Penalty Multiplier
                             OverrideToggleHeader(
-                                label = "Overall Strictness (Modifier)",
+                                label = "Weight Penalty Multiplier",
                                 inheritedSummary = "${WeightCalculator.trimNum(settings.global.weightModifier)}×",
                                 isOverridden = overrides.weightModifierOverride != null,
                                 onToggleOverride = { on ->
@@ -1138,10 +1239,11 @@ private fun PlaylistDetailView(
                             )
                             overrides.weightModifierOverride?.let { modOvr ->
                                 RxSliderRow(
-                                    title = "Custom Strictness",
+                                    title = "Custom Weight Penalty Multiplier",
                                     valueText = "${WeightCalculator.trimNum(modOvr)}×",
                                     value = modOvr,
                                     valueRange = 0f..3f,
+                                    subtitle = "How aggressively songs are filtered out for this playlist. Setting to 2x makes songs twice as likely to be filtered out",
                                     onValueChange = { v ->
                                         saveOverrides(overrides.copy(weightModifierOverride = WeightCalculator.roundTenth(v)))
                                     }
@@ -1175,31 +1277,7 @@ private fun PlaylistDetailView(
 
                             RxDivider()
 
-                            // 3. Most-Played Songs Checked
-                            OverrideToggleHeader(
-                                label = "Most-Played Songs Checked",
-                                inheritedSummary = "Top ${settings.global.topTracksCount}",
-                                isOverridden = overrides.topTracksCountOverride != null,
-                                onToggleOverride = { on ->
-                                    saveOverrides(overrides.copy(topTracksCountOverride = if (on) settings.global.topTracksCount else null))
-                                }
-                            )
-                            overrides.topTracksCountOverride?.let { count ->
-                                RxSliderRow(
-                                    title = "Custom Top Tracks Count",
-                                    valueText = "Top $count",
-                                    value = count.toFloat(),
-                                    valueRange = 0f..300f,
-                                    onValueChange = { v ->
-                                        val snapped = (v / 25f).roundToInt() * 25
-                                        saveOverrides(overrides.copy(topTracksCountOverride = snapped))
-                                    }
-                                )
-                            }
-
-                            RxDivider()
-
-                            // 4. Listening History Window
+                            // 3. Listening History Window
                             OverrideToggleHeader(
                                 label = "Listening History Window",
                                 inheritedSummary = settings.global.topTracksTimeRange.label,
@@ -1325,9 +1403,9 @@ private fun PlaylistDetailView(
 
                             RxDivider()
 
-                            // 9. Starting Weight (Not in My Playlists)
+                            // 9. Starting Weight for Songs Not in Your Playlists
                             OverrideToggleHeader(
-                                label = "Starting Weight (Not in My Playlists)",
+                                label = "Starting Weight for Songs Not in Your Playlists",
                                 inheritedSummary = WeightCalculator.trimNum(settings.global.weighting.notInUserPlaylistsBaseWeight),
                                 isOverridden = overrides.notInUserPlaylistsBaseWeightOverride != null,
                                 onToggleOverride = { on ->
@@ -1339,12 +1417,13 @@ private fun PlaylistDetailView(
                                 }
                             )
                             overrides.notInUserPlaylistsBaseWeightOverride?.let { notInVal ->
+                                val clampedNotIn = notInVal.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
                                 RxSliderRow(
                                     title = "Custom Starting Weight (Not in Playlists)",
-                                    valueText = WeightCalculator.trimNum(notInVal),
-                                    value = notInVal,
-                                    valueRange = 0f..20f,
-                                    subtitle = "Applies to songs not in any of your personal Spotify playlists (excludes Discover Weekly & Spotify auto-playlists).",
+                                    valueText = WeightCalculator.trimNum(clampedNotIn),
+                                    value = clampedNotIn,
+                                    valueRange = 0f..10f,
+                                    subtitle = "Applies to songs not saved in any of your personal Spotify playlists (excludes Spotify auto-playlists).",
                                     onValueChange = { v ->
                                         saveOverrides(
                                             overrides.copy(
@@ -1367,54 +1446,97 @@ private fun PlaylistDetailView(
                                 }
                             )
                             overrides.weightingOverride?.let { w ->
+                                val effMod = overrides.weightModifierOverride ?: settings.global.weightModifier
+                                fun shuffleInPct(basePenalty: Float): Int {
+                                    val effBase = w.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+                                    val after = (effBase - basePenalty * effMod).coerceIn(w.minWeight, WeightCalculator.MAX_WEIGHT)
+                                    return if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
+                                }
+                                fun filteredOutPct(basePenalty: Float): Int = (100 - shuffleInPct(basePenalty)).coerceIn(0, 100)
                                 RxSliderRow(
-                                    title = "Starting Weight (In My Playlists)",
-                                    valueText = WeightCalculator.trimNum(w.baseWeight),
-                                    value = w.baseWeight,
-                                    valueRange = 1f..20f,
-                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(baseWeight = WeightCalculator.roundTenth(v)))) }
+                                    title = "Starting Weight for Songs in Your Playlists",
+                                    valueText = WeightCalculator.trimNum(w.baseWeight.coerceIn(1f, 10f)),
+                                    value = w.baseWeight.coerceIn(1f, 10f),
+                                    valueRange = 1f..10f,
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(baseWeight = WeightCalculator.roundTenth(v), maxWeight = WeightCalculator.MAX_WEIGHT))) }
                                 )
                                 RxSliderRow(
-                                    title = "Starting Weight (Not in My Playlists)",
-                                    valueText = WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight),
-                                    value = w.notInUserPlaylistsBaseWeight,
-                                    valueRange = 0f..20f,
+                                    title = "Starting Weight for Songs Not in Your Playlists",
+                                    valueText = WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight.coerceIn(0f, 10f)),
+                                    value = w.notInUserPlaylistsBaseWeight.coerceIn(0f, 10f),
+                                    valueRange = 0f..10f,
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(notInUserPlaylistsBaseWeight = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
-                                    title = "Too Much (1×) Penalty",
+                                    title = "In \"Songs I Hear Too Much\" Once (1×)",
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchOncePenalty)}",
                                     value = w.tooMuchOncePenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${filteredOutPct(w.tooMuchOncePenalty)}% chance to be filtered out each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
-                                    title = "Too Much (2×) Penalty",
+                                    title = "In \"Songs I Hear Too Much\" Twice (2×)",
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchTwicePenalty)}",
                                     value = w.tooMuchTwicePenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${filteredOutPct(w.tooMuchTwicePenalty)}% chance to be filtered out each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
-                                    title = "Too Much (3×+) Penalty",
+                                    title = "In \"Songs I Hear Too Much\" 3+ Times",
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchThreePlusPenalty)}",
                                     value = w.tooMuchThreePlusPenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${filteredOutPct(w.tooMuchThreePlusPenalty)}% chance to be filtered out each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
-                                    title = "Top Tier #1–${w.topTier1MaxRank} Penalty",
+                                    title = "Artist I Hear Too Much 3x",
+                                    valueText = "-${WeightCalculator.trimNum(w.artistTooMuchTier1Penalty)}",
+                                    value = w.artistTooMuchTier1Penalty,
+                                    valueRange = 0f..10f,
+                                    subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier1Penalty)}% chance to be filtered out",
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v)))) }
+                                )
+                                RxSliderRow(
+                                    title = "Artist I Hear Too Much 6x",
+                                    valueText = "-${WeightCalculator.trimNum(w.artistTooMuchTier2Penalty)}",
+                                    value = w.artistTooMuchTier2Penalty,
+                                    valueRange = 0f..10f,
+                                    subtitle = "All songs by an artist with 6 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier2Penalty)}% chance to be filtered out",
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistTooMuchTier2Penalty = WeightCalculator.roundTenth(v)))) }
+                                )
+                                RxSliderRow(
+                                    title = "Auto-Blacklist Artist After",
+                                    valueText = "${w.artistBlacklistMinSongs}+ songs",
+                                    value = w.artistBlacklistMinSongs.toFloat(),
+                                    valueRange = 3f..30f,
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistBlacklistMinSongs = v.roundToInt()))) }
+                                )
+                                RxSliderRow(
+                                    title = "Top 50 songs penalty",
                                     valueText = "-${WeightCalculator.trimNum(w.topTier1Penalty)}",
                                     value = w.topTier1Penalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "Your top 50 most listened to songs have a ${filteredOutPct(w.topTier1Penalty)}% chance to be filtered out each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier1Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
-                                    title = "Blacklist Artist Threshold",
-                                    valueText = "${w.artistBlacklistMinSongs}+ songs",
-                                    value = w.artistBlacklistMinSongs.toFloat(),
-                                    valueRange = 3f..25f,
-                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistBlacklistMinSongs = v.roundToInt()))) }
+                                    title = "Top 100 songs penalty",
+                                    valueText = "-${WeightCalculator.trimNum(w.topTier2Penalty)}",
+                                    value = w.topTier2Penalty,
+                                    valueRange = 0f..10f,
+                                    subtitle = "Your top 100 most listened to songs have a ${filteredOutPct(w.topTier2Penalty)}% chance to be filtered out each run",
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier2Penalty = WeightCalculator.roundTenth(v)))) }
+                                )
+                                RxSliderRow(
+                                    title = "Top 200 songs penalty",
+                                    valueText = "-${WeightCalculator.trimNum(w.topTier3Penalty)}",
+                                    value = w.topTier3Penalty,
+                                    valueRange = 0f..10f,
+                                    subtitle = "Your top 200 most listened to songs have a ${filteredOutPct(w.topTier3Penalty)}% chance to be filtered out each run",
+                                    onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier3Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                             }
 

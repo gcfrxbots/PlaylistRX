@@ -39,7 +39,7 @@ enum class ManagedPlaylistRole(
     ),
     TOO_MUCH(
         "[RX] Songs I Hear Too Much",
-        "Too Much",
+        "Songs I Hear Too Much",
         "covers/too_much.jpg",
         "Your playlist of songs you're sick of. PlaylistRX will make you less likely to hear these songs."
     )
@@ -134,6 +134,7 @@ data class PlaylistOverrideConfig(
 data class MasterPlaylistSettings(
     val masterSongsLimit: Int = 700,
     val includeRadioInMaster: Boolean = true,
+    val radioSongsToMixIntoMaster: Int? = null,
     val shuffleMaster: Boolean = true,
     val applyExcludedWords: Boolean = false,
     val playlistsToIncludeOverride: List<String>? = null,
@@ -145,7 +146,6 @@ data class RadioPlaylistSettings(
     val numberOfRadioArtists: Int = 80,
     val radioArtistSongs: Int = 8,
     val removeRadioSongsByWeight: Boolean = true,
-    val includeDiscoverWeeklyInRadio: Boolean = true,
     val applyArtistTooMuchPenalty: Boolean = false,
     val applyExcludedWords: Boolean = true,
     val artistTopTracksMarket: String = "US",
@@ -183,6 +183,7 @@ data class UpdateSettings(
 data class AppSettings(
     val spotifyClientId: String = DEFAULT_CLIENT_ID,
     val spotifyRedirectUri: String = DEFAULT_REDIRECT_URI,
+    val initialSetupCompleted: Boolean = false,
     val global: GlobalSettings = GlobalSettings(),
     val master: MasterPlaylistSettings = MasterPlaylistSettings(),
     val radio: RadioPlaylistSettings = RadioPlaylistSettings(),

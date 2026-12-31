@@ -1,7 +1,13 @@
 package com.playlistrx.app.ui.settings
 
 import android.app.TimePickerDialog
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,7 +79,6 @@ import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
 import com.playlistrx.app.ui.components.UpdatesPanel
 import com.playlistrx.app.ui.components.formatTimestamp
-import com.playlistrx.app.ui.components.weightColors
 import com.playlistrx.app.ui.playlist.SourcePlaylistPickerDialog
 import com.playlistrx.app.ui.theme.RxBorder
 import com.playlistrx.app.ui.theme.RxBorderStrong
@@ -90,6 +95,8 @@ import com.playlistrx.app.ui.theme.RxTextMuted
 import com.playlistrx.app.ui.theme.RxTextSecondary
 import com.playlistrx.app.ui.theme.WeightHealthy
 import com.playlistrx.app.ui.theme.WeightHealthyWash
+import com.playlistrx.app.ui.theme.WeightModerate
+import com.playlistrx.app.ui.theme.WeightModerateWash
 import com.playlistrx.app.ui.theme.WeightZero
 import com.playlistrx.app.ui.theme.WeightZeroWash
 import com.playlistrx.app.updater.UpdateUiState
@@ -120,6 +127,7 @@ fun SettingsScreen(
     onOpenUnknownSourcesSettings: () -> Unit,
     onExportJson: () -> String,
     onImportJson: (String) -> Boolean,
+    onLaunchSetupWizard: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -131,11 +139,6 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var importDraft by remember { mutableStateOf("") }
     var showLogoutConfirm by remember { mutableStateOf(false) }
-
-    var simTooMuch by remember { mutableIntStateOf(1) }
-    var simTopRank by remember { mutableIntStateOf(0) }
-    var simArtistCount by remember { mutableIntStateOf(0) }
-    var simInUserPlaylists by remember { mutableStateOf(true) }
 
     val g = settings.global
     val w = g.weighting
@@ -153,31 +156,17 @@ fun SettingsScreen(
         else -> "Aggressive"
     }
 
-    val simResult = remember(
-        simTooMuch, simTopRank, simArtistCount, simInUserPlaylists, w, mod,
-        g.artistIHearTooMuchEnabled, g.artistBlacklistEnabled
-    ) {
-        WeightCalculator.simulate(
-            tooMuchCount = simTooMuch,
-            topRankOneBased = if (simTopRank == 0) null else simTopRank,
-            artistTooMuchCount = simArtistCount,
-            config = w,
-            weightModifier = mod,
-            artistTooMuchEnabled = g.artistIHearTooMuchEnabled,
-            artistBlacklistEnabled = g.artistBlacklistEnabled,
-            inUserPlaylists = simInUserPlaylists
-        )
-    }
-
     fun updateW(transform: (WeightingConfig) -> WeightingConfig) {
         onUpdateSettings { it.copy(global = it.global.copy(weighting = transform(it.global.weighting))) }
     }
 
-    fun impactHint(basePenalty: Float): String {
-        val after = (w.baseWeight - basePenalty * mod).coerceIn(w.minWeight, w.maxWeight)
-        val pct = if (w.baseWeight > 0f) ((after / w.baseWeight) * 100f).roundToInt().coerceIn(0, 100) else 0
-        return "Drops a fresh song from ${WeightCalculator.trimNum(w.baseWeight)} → ${WeightCalculator.trimNum(after)} ($pct% chance)"
+    fun shuffleInPct(basePenalty: Float): Int {
+        val effBase = w.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+        val after = (effBase - basePenalty * mod).coerceIn(w.minWeight, WeightCalculator.MAX_WEIGHT)
+        return if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
     }
+
+    fun filteredOutPct(basePenalty: Float): Int = (100 - shuffleInPct(basePenalty)).coerceIn(0, 100)
 
     val globalListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
@@ -412,12 +401,13 @@ fun SettingsScreen(
                                         onUpdateSettings { it.copy(schedule = it.schedule.copy(requireCharging = c)) }
                                     }
                                 )
+                                RxDivider()
+                                BackgroundReliabilitySection()
                             }
                         }
 
-                        // Song Weights (with expandable detailed formula & live preview)
+                        // Song Weights (with expandable detailed formula)
                         item {
-                            val (simFg, simBg) = weightColors(simResult.finalWeight, simResult.isBlacklisted)
                             RxCard {
                                 RxSectionHeader(
                                     "Song Weights & Strictness",
@@ -425,84 +415,30 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 RxSliderRow(
-                                    title = "Overall Strictness",
+                                    title = "Weight Penalty Multiplier",
                                     valueText = "${WeightCalculator.trimNum(mod)}× · $strictnessLabel",
                                     value = mod,
                                     valueRange = 0f..3f,
-                                    subtitle = "Multiplies every penalty below. Higher = fewer songs you hear too often.",
+                                    subtitle = "How aggressively songs are filtered out globally. Setting to 2x makes songs twice as likely to be filtered out",
                                     onValueChange = { v ->
                                         onUpdateSettings { it.copy(global = it.global.copy(weightModifier = WeightCalculator.roundTenth(v))) }
                                     }
                                 )
-                                val notInPct = if (w.baseWeight > 0f) {
-                                    ((w.notInUserPlaylistsBaseWeight / w.baseWeight) * 100f).roundToInt().coerceIn(0, 100)
+                                val effBase = w.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+                                val clampedNotIn = w.notInUserPlaylistsBaseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+                                val notInPct = if (effBase > 0f) {
+                                    ((clampedNotIn / effBase) * 100f).roundToInt().coerceIn(0, 100)
                                 } else 100
                                 RxSliderRow(
-                                    title = "Starting Weight (Not in My Playlists)",
-                                    valueText = WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight),
-                                    value = w.notInUserPlaylistsBaseWeight,
-                                    valueRange = 0f..20f,
-                                    subtitle = "For songs not in any of your personal Spotify playlists (excludes Discover Weekly & Spotify auto-playlists). Starts at ${WeightCalculator.trimNum(w.notInUserPlaylistsBaseWeight)} ($notInPct% chance).",
+                                    title = "Starting Weight for Songs Not in Your Playlists",
+                                    valueText = WeightCalculator.trimNum(clampedNotIn),
+                                    value = clampedNotIn,
+                                    valueRange = 0f..10f,
+                                    subtitle = "Applies to songs that aren't saved in any of your personal Spotify playlists (like Radio picks). Starts at ${WeightCalculator.trimNum(clampedNotIn)} ($notInPct% chance).",
                                     onValueChange = { v ->
                                         updateW { it.copy(notInUserPlaylistsBaseWeight = WeightCalculator.roundTenth(v)) }
                                     }
                                 )
-                                RxDivider()
-                                // Live preview box
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(RxCanvas)
-                                        .border(1.dp, RxBorder, RoundedCornerShape(6.dp))
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "WEIGHT PREVIEW",
-                                            fontFamily = RxMonoFont,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = RxRedBright
-                                        )
-                                        Text(
-                                            text = if (simResult.isBlacklisted) "Hidden (blacklisted) · 0% chance"
-                                            else "${(simResult.inclusionProbability * 100).roundToInt()}% chance in Master",
-                                            style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(simBg)
-                                            .border(1.dp, simFg.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            text = if (simResult.isBlacklisted) "BLK" else WeightCalculator.trimNum(simResult.finalWeight),
-                                            fontFamily = RxMonoFont,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = simFg
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SimChip("In My Playlists", simInUserPlaylists) { simInUserPlaylists = true }
-                                    SimChip("Not in Playlists", !simInUserPlaylists) { simInUserPlaylists = false }
-                                    listOf(0 to "TM 0×", 1 to "TM 1×", 2 to "TM 2×", 3 to "TM 3×+").forEach { (v, lbl) ->
-                                        SimChip(lbl, simTooMuch == v) { simTooMuch = v }
-                                    }
-                                    listOf(0 to "No Rank", 10 to "#10", 75 to "#75", 150 to "#150").forEach { (v, lbl) ->
-                                        SimChip(lbl, simTopRank == v) { simTopRank = v }
-                                    }
-                                    listOf(0 to "Art 0", 3 to "Art 3", 6 to "Art 6", 10 to "Art 10+").forEach { (v, lbl) ->
-                                        SimChip(lbl, simArtistCount == v) { simArtistCount = v }
-                                    }
-                                }
                                 RxDivider()
                                 Row(
                                     modifier = Modifier
@@ -512,7 +448,7 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Customize All Penalties & Thresholds", style = MaterialTheme.typography.titleSmall)
+                                    Text("Customize All Weights and Thresholds", style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         text = if (showWeightsSection) "HIDE" else "EDIT",
                                         fontFamily = RxMonoFont,
@@ -523,60 +459,41 @@ fun SettingsScreen(
                                 }
                                 AnimatedVisibility(visible = showWeightsSection) {
                                     Column(modifier = Modifier.padding(top = 8.dp)) {
-                                        RxSliderRow("Starting Weight (In My Playlists)", WeightCalculator.trimNum(w.baseWeight), w.baseWeight, 1f..20f, { v ->
-                                            updateW { it.copy(baseWeight = WeightCalculator.roundTenth(v)) }
-                                        })
-                                        RxSliderRow("Lowest Allowed Weight (Floor)", WeightCalculator.trimNum(w.minWeight), w.minWeight, 0f..5f, { v ->
+                                        RxSliderRow("Starting Weight for Songs in Your Playlists", WeightCalculator.trimNum(w.baseWeight.coerceIn(1f, 10f)), w.baseWeight.coerceIn(1f, 10f), 1f..10f, { v ->
+                                            updateW { it.copy(baseWeight = WeightCalculator.roundTenth(v), maxWeight = WeightCalculator.MAX_WEIGHT) }
+                                        }, subtitle = "Default score before any penalties (10 out of 10 = 100% chance).")
+                                        RxSliderRow("Minimum Possible Weight (Floor)", WeightCalculator.trimNum(w.minWeight), w.minWeight, 0f..5f, { v ->
                                             updateW { it.copy(minWeight = WeightCalculator.roundTenth(v)) }
-                                        })
-                                        RxSliderRow("Highest Allowed Weight (Ceiling)", WeightCalculator.trimNum(w.maxWeight), w.maxWeight, 5f..20f, { v ->
-                                            updateW { it.copy(maxWeight = WeightCalculator.roundTenth(v)) }
-                                        })
+                                        }, subtitle = "No matter how many penalties hit a song, its weight won't drop below this.")
                                         RxDivider()
-                                        RxSliderRow("Too Much (1×)", "-${WeightCalculator.trimNum(w.tooMuchOncePenalty)}", w.tooMuchOncePenalty, 0f..10f, { v ->
+                                        RxSliderRow("In \"Songs I Hear Too Much\" Once (1×)", "-${WeightCalculator.trimNum(w.tooMuchOncePenalty)}", w.tooMuchOncePenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.tooMuchOncePenalty))
-                                        RxSliderRow("Too Much (2×)", "-${WeightCalculator.trimNum(w.tooMuchTwicePenalty)}", w.tooMuchTwicePenalty, 0f..10f, { v ->
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${filteredOutPct(w.tooMuchOncePenalty)}% chance to be filtered out each run")
+                                        RxSliderRow("In \"Songs I Hear Too Much\" Twice (2×)", "-${WeightCalculator.trimNum(w.tooMuchTwicePenalty)}", w.tooMuchTwicePenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.tooMuchTwicePenalty))
-                                        RxSliderRow("Too Much (3×+)", "-${WeightCalculator.trimNum(w.tooMuchThreePlusPenalty)}", w.tooMuchThreePlusPenalty, 0f..10f, { v ->
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${filteredOutPct(w.tooMuchTwicePenalty)}% chance to be filtered out each run")
+                                        RxSliderRow("In \"Songs I Hear Too Much\" 3+ Times", "-${WeightCalculator.trimNum(w.tooMuchThreePlusPenalty)}", w.tooMuchThreePlusPenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.tooMuchThreePlusPenalty))
-                                        RxDivider()
-                                        RxSliderRow("Top Tier Cutoff", "#1–${w.topTier1MaxRank}", w.topTier1MaxRank.toFloat(), 10f..100f, { v ->
-                                            updateW { it.copy(topTier1MaxRank = v.roundToInt()) }
-                                        })
-                                        RxSliderRow("Top Tier Penalty", "-${WeightCalculator.trimNum(w.topTier1Penalty)}", w.topTier1Penalty, 0f..10f, { v ->
-                                            updateW { it.copy(topTier1Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.topTier1Penalty))
-                                        RxSliderRow("Second Tier Cutoff", "#${w.topTier1MaxRank + 1}–${w.topTier2MaxRank}", w.topTier2MaxRank.toFloat(), 50f..200f, { v ->
-                                            updateW { it.copy(topTier2MaxRank = v.roundToInt()) }
-                                        })
-                                        RxSliderRow("Second Tier Penalty", "-${WeightCalculator.trimNum(w.topTier2Penalty)}", w.topTier2Penalty, 0f..10f, { v ->
-                                            updateW { it.copy(topTier2Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.topTier2Penalty))
-                                        RxSliderRow("Third Tier Cutoff", "#${w.topTier2MaxRank + 1}–${w.topTier3MaxRank}", w.topTier3MaxRank.toFloat(), 100f..500f, { v ->
-                                            updateW { it.copy(topTier3MaxRank = v.roundToInt()) }
-                                        })
-                                        RxSliderRow("Third Tier Penalty", "-${WeightCalculator.trimNum(w.topTier3Penalty)}", w.topTier3Penalty, 0f..10f, { v ->
-                                            updateW { it.copy(topTier3Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.topTier3Penalty))
-                                        RxDivider()
-                                        RxSliderRow("Artist Level 1 Min Songs", "${w.artistTooMuchTier1MinSongs}+", w.artistTooMuchTier1MinSongs.toFloat(), 1f..10f, { v ->
-                                            updateW { it.copy(artistTooMuchTier1MinSongs = v.roundToInt()) }
-                                        })
-                                        RxSliderRow("Artist Level 1 Penalty", "-${WeightCalculator.trimNum(w.artistTooMuchTier1Penalty)}", w.artistTooMuchTier1Penalty, 0f..10f, { v ->
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${filteredOutPct(w.tooMuchThreePlusPenalty)}% chance to be filtered out each run")
+                                        RxSliderRow("Artist I Hear Too Much 3x", "-${WeightCalculator.trimNum(w.artistTooMuchTier1Penalty)}", w.artistTooMuchTier1Penalty, 0f..10f, { v ->
                                             updateW { it.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.artistTooMuchTier1Penalty))
-                                        RxSliderRow("Artist Level 2 Min Songs", "${w.artistTooMuchTier2MinSongs}+", w.artistTooMuchTier2MinSongs.toFloat(), 2f..15f, { v ->
-                                            updateW { it.copy(artistTooMuchTier2MinSongs = v.roundToInt()) }
-                                        })
-                                        RxSliderRow("Artist Level 2 Penalty", "-${WeightCalculator.trimNum(w.artistTooMuchTier2Penalty)}", w.artistTooMuchTier2Penalty, 0f..10f, { v ->
+                                        }, subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier1Penalty)}% chance to be filtered out")
+                                        RxSliderRow("Artist I Hear Too Much 6x", "-${WeightCalculator.trimNum(w.artistTooMuchTier2Penalty)}", w.artistTooMuchTier2Penalty, 0f..10f, { v ->
                                             updateW { it.copy(artistTooMuchTier2Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = impactHint(w.artistTooMuchTier2Penalty))
-                                        RxSliderRow("Auto-Blacklist Threshold", "${w.artistBlacklistMinSongs}+", w.artistBlacklistMinSongs.toFloat(), 3f..30f, { v ->
+                                        }, subtitle = "All songs by an artist with 6 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier2Penalty)}% chance to be filtered out")
+                                        RxSliderRow("Auto-Blacklist Artist After", "${w.artistBlacklistMinSongs}+ songs", w.artistBlacklistMinSongs.toFloat(), 3f..30f, { v ->
                                             updateW { it.copy(artistBlacklistMinSongs = v.roundToInt()) }
-                                        })
+                                        }, subtitle = "When an artist hits this count in Songs I Hear Too Much, every song by them is skipped completely.")
+                                        RxDivider()
+                                        RxSliderRow("Top 50 songs penalty", "-${WeightCalculator.trimNum(w.topTier1Penalty)}", w.topTier1Penalty, 0f..10f, { v ->
+                                            updateW { it.copy(topTier1Penalty = WeightCalculator.roundTenth(v)) }
+                                        }, subtitle = "Your top 50 most listened to songs have a ${filteredOutPct(w.topTier1Penalty)}% chance to be filtered out each run")
+                                        RxSliderRow("Top 100 songs penalty", "-${WeightCalculator.trimNum(w.topTier2Penalty)}", w.topTier2Penalty, 0f..10f, { v ->
+                                            updateW { it.copy(topTier2Penalty = WeightCalculator.roundTenth(v)) }
+                                        }, subtitle = "Your top 100 most listened to songs have a ${filteredOutPct(w.topTier2Penalty)}% chance to be filtered out each run")
+                                        RxSliderRow("Top 200 songs penalty", "-${WeightCalculator.trimNum(w.topTier3Penalty)}", w.topTier3Penalty, 0f..10f, { v ->
+                                            updateW { it.copy(topTier3Penalty = WeightCalculator.roundTenth(v)) }
+                                        }, subtitle = "Your top 200 most listened to songs have a ${filteredOutPct(w.topTier3Penalty)}% chance to be filtered out each run")
                                         Spacer(Modifier.height(6.dp))
                                         RxSecondaryButton(
                                             text = "Reset Weights to Defaults",
@@ -597,17 +514,6 @@ fun SettingsScreen(
                             RxCard {
                                 RxSectionHeader("Filtering & History")
                                 Spacer(Modifier.height(6.dp))
-                                RxSliderRow(
-                                    title = "Most-Played Songs Checked",
-                                    valueText = "Top ${g.topTracksCount}",
-                                    value = g.topTracksCount.toFloat(),
-                                    valueRange = 0f..300f,
-                                    subtitle = "Checks your top N Spotify tracks and lowers their weight automatically.",
-                                    onValueChange = { v ->
-                                        val snapped = (v / 25f).roundToInt() * 25
-                                        onUpdateSettings { it.copy(global = it.global.copy(topTracksCount = snapped)) }
-                                    }
-                                )
                                 Text("Listening History Window", style = MaterialTheme.typography.titleSmall)
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(
@@ -639,7 +545,7 @@ fun SettingsScreen(
                                 RxDivider()
                                 RxToggleRow(
                                     title = "Lower Weight for Overplayed Artists",
-                                    subtitle = "When an artist has ${w.artistTooMuchTier1MinSongs}+ songs in Too Much, ALL of their songs get lower odds.",
+                                    subtitle = "When an artist has 3+ songs in Songs I Hear Too Much, ALL of their songs get lower odds.",
                                     checked = g.artistIHearTooMuchEnabled,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(global = it.global.copy(artistIHearTooMuchEnabled = c)) }
@@ -647,7 +553,7 @@ fun SettingsScreen(
                                 )
                                 RxToggleRow(
                                     title = "Auto-Hide Blacklisted Artists",
-                                    subtitle = "When an artist hits ${w.artistBlacklistMinSongs}+ songs in Too Much, skip them in every [RX] playlist.",
+                                    subtitle = "When an artist hits ${w.artistBlacklistMinSongs}+ songs in Songs I Hear Too Much, skip them in every [RX] playlist.",
                                     checked = g.artistBlacklistEnabled,
                                     onCheckedChange = { c ->
                                         onUpdateSettings { it.copy(global = it.global.copy(artistBlacklistEnabled = c)) }
@@ -724,7 +630,7 @@ fun SettingsScreen(
                                         RxTextField("Radio Playlist Name", g.radioPlaylistName) { v ->
                                             onUpdateSettings { it.copy(global = it.global.copy(radioPlaylistName = v)) }
                                         }
-                                        RxTextField("Too Much Playlist Name", g.tooMuchPlaylistName) { v ->
+                                        RxTextField("Songs I Hear Too Much Playlist Name", g.tooMuchPlaylistName) { v ->
                                             onUpdateSettings { it.copy(global = it.global.copy(tooMuchPlaylistName = v)) }
                                         }
                                     }
@@ -770,13 +676,30 @@ fun SettingsScreen(
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 if (processing.isRunning) {
-                                    Text(
-                                        text = "${processing.stage} · ${processing.detail}",
-                                        style = MaterialTheme.typography.bodySmall.copy(color = RxInk)
+                                    val animatedProgress by animateFloatAsState(
+                                        targetValue = processing.percent.coerceIn(0.02f, 1f),
+                                        label = "settings_run_progress"
                                     )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${processing.stage} · ${processing.detail}",
+                                            style = MaterialTheme.typography.bodySmall.copy(color = RxInk),
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = "${(processing.percent * 100).toInt()}%",
+                                            fontFamily = RxMonoFont,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RxRedBright
+                                        )
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     LinearProgressIndicator(
-                                        progress = { processing.percent.coerceIn(0.02f, 1f) },
+                                        progress = { animatedProgress },
                                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                                         color = RxRed,
                                         trackColor = RxSurfaceElevated
@@ -795,8 +718,23 @@ fun SettingsScreen(
                         val activeLogs = if (processing.isRunning && processing.logs.isNotEmpty()) processing.logs else cache.lastLogLines
                         if (activeLogs.isNotEmpty()) {
                             item {
+                                var copiedLog by remember { mutableStateOf(false) }
                                 RxCard {
-                                    RxSectionHeader("Recent Run Log", "${activeLogs.size} lines")
+                                    RxSectionHeader(
+                                        title = "Recent Run Log",
+                                        subtitle = "${activeLogs.size} lines (showing latest ${minOf(activeLogs.size, 80)})",
+                                        trailing = {
+                                            RxBadgeTag(
+                                                text = if (copiedLog) "COPIED" else "COPY LOG",
+                                                fg = RxInk,
+                                                bg = RxSurfaceElevated,
+                                                modifier = Modifier.clickable {
+                                                    clipboard.setText(AnnotatedString(activeLogs.joinToString("\n")))
+                                                    copiedLog = true
+                                                }
+                                            )
+                                        }
+                                    )
                                     Spacer(Modifier.height(8.dp))
                                     Column(
                                         modifier = Modifier
@@ -807,7 +745,7 @@ fun SettingsScreen(
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        activeLogs.takeLast(20).forEach { line ->
+                                        activeLogs.takeLast(80).forEach { line ->
                                             Text(
                                                 text = line,
                                                 fontFamily = RxMonoFont,
@@ -895,6 +833,12 @@ fun SettingsScreen(
                                     onUpdateSettings { it.copy(spotifyRedirectUri = v) }
                                 }
                                 Spacer(Modifier.height(12.dp))
+                                RxSecondaryButton(
+                                    text = "Launch Initial Setup Wizard",
+                                    onClick = onLaunchSetupWizard,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(Modifier.height(8.dp))
                                 RxSecondaryButton(
                                     text = "Re-apply Cover Art to Spotify",
                                     onClick = onReapplyCovers,
@@ -1063,7 +1007,7 @@ private fun RunHistoryLedgerRow(record: RunRecord, showDivider: Boolean) {
             if (record.success) {
                 val secs = ((record.completedAtEpochMs - record.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
                 Text(
-                    text = "${record.masterCount} Master · ${record.radioCount} Radio · ${record.tooMuchCount} Too Much · ${record.apiCalls} API calls · ${secs}s",
+                    text = "${record.masterCount} Master · ${record.radioCount} Radio · ${record.tooMuchCount} Songs I Hear Too Much · ${record.apiCalls} API calls · ${secs}s",
                     fontFamily = RxMonoFont,
                     fontSize = 11.sp,
                     color = RxTextSecondary
@@ -1088,22 +1032,75 @@ private fun RunHistoryLedgerRow(record: RunRecord, showDivider: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SimChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (selected) RxRedWash else RxSurface)
-            .border(1.dp, if (selected) RxRed else RxBorder, RoundedCornerShape(5.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-    ) {
+private fun BackgroundReliabilitySection() {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var batteryUnrestricted by remember { mutableStateOf(RefillScheduler.isIgnoringBatteryOptimizations(context)) }
+    var exactAlarmAllowed by remember { mutableStateOf(RefillScheduler.canScheduleExactAlarms(context)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                batteryUnrestricted = RefillScheduler.isIgnoringBatteryOptimizations(context)
+                exactAlarmAllowed = RefillScheduler.canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = label,
+            text = "BACKGROUND RELIABILITY",
             fontFamily = RxMonoFont,
             fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) RxRedBright else RxTextSecondary
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            color = RxRedBright
+        )
+        Text(
+            text = if (RefillScheduler.isXiaomiOrHyperOs()) {
+                "On HyperOS / Xiaomi: enable Autostart and set Battery saver to No restrictions so 3:00 AM runs aren't blocked."
+            } else {
+                "Allow unrestricted battery and exact alarms so scheduled 3:00 AM runs wake up reliably from Doze."
+            },
+            style = MaterialTheme.typography.bodySmall.copy(color = RxTextSecondary)
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            RxBadgeTag(
+                text = if (batteryUnrestricted) "BATTERY: UNRESTRICTED" else "BATTERY: RESTRICTED",
+                fg = if (batteryUnrestricted) WeightHealthy else WeightZero,
+                bg = if (batteryUnrestricted) WeightHealthyWash else WeightZeroWash
+            )
+            RxBadgeTag(
+                text = if (exactAlarmAllowed) "ALARM: EXACT" else "ALARM: APPROX",
+                fg = if (exactAlarmAllowed) WeightHealthy else WeightModerate,
+                bg = if (exactAlarmAllowed) WeightHealthyWash else WeightModerateWash
+            )
+        }
+        if (!batteryUnrestricted) {
+            RxSecondaryButton(
+                text = "Allow Unrestricted Background",
+                onClick = { RefillScheduler.openBatteryOptimizationSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmAllowed) {
+            RxSecondaryButton(
+                text = "Allow Exact 3:00 AM Alarms",
+                onClick = { RefillScheduler.openExactAlarmSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        RxSecondaryButton(
+            text = if (RefillScheduler.isXiaomiOrHyperOs()) "Open HyperOS Autostart Settings" else "Open App Background Settings",
+            onClick = { RefillScheduler.openOemAutostartSettings(context) },
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

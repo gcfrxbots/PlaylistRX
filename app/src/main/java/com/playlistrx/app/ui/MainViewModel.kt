@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -29,7 +30,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isAuthenticated: StateFlow<Boolean> = app.authManager.isAuthenticatedFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
+
     val settings: StateFlow<AppSettings> = app.settingsRepository.settingsFlow
+        .onEach { _settingsLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings())
 
     val cache: StateFlow<AppCacheState> = app.cacheRepository.state
@@ -110,6 +115,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun markInitialSetupCompleted() {
+        updateSettings { it.copy(initialSetupCompleted = true) }
+    }
+
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
             val prev = app.settingsRepository.getSettings()
@@ -177,8 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .filterNot { it.name.startsWith("[RX]") }
                     .sortedBy { it.name.lowercase() }
                 val special = listOf(
-                    PlaylistSummaryOption("special_liked", "Liked Songs", 0, isSpecial = true),
-                    PlaylistSummaryOption("special_dw", "Discover Weekly", 0, isSpecial = true)
+                    PlaylistSummaryOption("special_liked", "Liked Songs", 0, isSpecial = true)
                 )
                 _availablePlaylists.value = special + fetched
             } catch (e: Exception) {
@@ -201,11 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val id = app.apiClient.getOrCreateManagedPlaylist(
                         role = role,
                         name = name,
-                        description = if (role == ManagedPlaylistRole.TOO_MUCH) {
-                            "Songs I Hear Too Much - curated by you"
-                        } else {
-                            "Managed by PlaylistRX"
-                        },
+                        description = role.playlistDescription,
                         guard = guard
                     )
                     val bytes = app.loadCoverBytes(role) ?: continue

@@ -8,6 +8,13 @@ import kotlin.math.roundToInt
  */
 object WeightCalculator {
 
+    const val MAX_WEIGHT = 10f
+    const val TOP_TIER_1_MAX_RANK = 50
+    const val TOP_TIER_2_MAX_RANK = 100
+    const val TOP_TIER_3_MAX_RANK = 200
+    const val ARTIST_TIER_1_MIN_SONGS = 3
+    const val ARTIST_TIER_2_MIN_SONGS = 6
+
     fun evaluate(
         track: TrackMetadata,
         topPositions: Map<String, Int>,
@@ -22,7 +29,8 @@ object WeightCalculator {
         val breakdown = mutableListOf<WeightAdjustment>()
 
         val notInUserPlaylist = userPlaylistTrackIds != null && !userPlaylistTrackIds.contains(track.id)
-        val startingWeight = if (notInUserPlaylist) cfg.notInUserPlaylistsBaseWeight else cfg.baseWeight
+        val rawStartingWeight = if (notInUserPlaylist) cfg.notInUserPlaylistsBaseWeight else cfg.baseWeight
+        val startingWeight = rawStartingWeight.coerceIn(0f, MAX_WEIGHT)
 
         val tmCount = tooMuchCounts[track.id] ?: 0
         val topIdx = topPositions[track.id] // 0-based index like PlaylistRX.py
@@ -45,7 +53,7 @@ object WeightCalculator {
                     finalWeight = 0f,
                     inclusionProbability = 0f,
                     isBlacklisted = true,
-                    blacklistReason = "Auto-blacklisted ($matchedAuto has ${cfg.artistBlacklistMinSongs}+ songs in Too Much)",
+                    blacklistReason = "Auto-blacklisted ($matchedAuto has ${cfg.artistBlacklistMinSongs}+ songs in Songs I Hear Too Much)",
                     tooMuchOccurrences = tmCount,
                     topTrackRank = topIdx?.plus(1),
                     artistTooMuchCount = artistCount,
@@ -54,7 +62,7 @@ object WeightCalculator {
                         WeightAdjustment(
                             label = "Blacklisted Artist",
                             delta = -startingWeight,
-                            detail = "Matched '$matchedAuto' (${cfg.artistBlacklistMinSongs}+ songs in Too Much)"
+                            detail = "Matched '$matchedAuto' (${cfg.artistBlacklistMinSongs}+ songs in Songs I Hear Too Much)"
                         )
                     )
                 )
@@ -98,9 +106,9 @@ object WeightCalculator {
             val delta = -(tmBasePenalty * modifier)
             weight += delta
             val label = when {
-                tmCount == 1 -> "In Too Much (1×)"
-                tmCount == 2 -> "In Too Much (2×)"
-                else -> "In Too Much (${tmCount}×)"
+                tmCount == 1 -> "In \"Songs I Hear Too Much\" (1×)"
+                tmCount == 2 -> "In \"Songs I Hear Too Much\" (2×)"
+                else -> "In \"Songs I Hear Too Much\" (${tmCount}×)"
             }
             breakdown += WeightAdjustment(
                 label = label,
@@ -112,9 +120,9 @@ object WeightCalculator {
         // 2. Top tracks rank penalty (0-based idx matching Python: pos < 50 / < 100 / < 200)
         if (topIdx != null) {
             val topBasePenalty = when {
-                topIdx < cfg.topTier1MaxRank -> cfg.topTier1Penalty
-                topIdx < cfg.topTier2MaxRank -> cfg.topTier2Penalty
-                topIdx < cfg.topTier3MaxRank -> cfg.topTier3Penalty
+                topIdx < TOP_TIER_1_MAX_RANK -> cfg.topTier1Penalty
+                topIdx < TOP_TIER_2_MAX_RANK -> cfg.topTier2Penalty
+                topIdx < TOP_TIER_3_MAX_RANK -> cfg.topTier3Penalty
                 else -> 0f
             }
             if (topBasePenalty > 0f && modifier > 0f) {
@@ -128,27 +136,27 @@ object WeightCalculator {
             }
         }
 
-        // 3. Artist fatigue penalty (3+ songs / 6+ songs in Too Much)
-        if (!isIgnoredOverplayed && settings.artistIHearTooMuchEnabled && artistCount >= cfg.artistTooMuchTier1MinSongs) {
+        // 3. Artist fatigue penalty (3+ songs / 6+ songs in Songs I Hear Too Much)
+        if (!isIgnoredOverplayed && settings.artistIHearTooMuchEnabled && artistCount >= ARTIST_TIER_1_MIN_SONGS) {
             val artistBasePenalty = when {
-                artistCount >= cfg.artistTooMuchTier2MinSongs -> cfg.artistTooMuchTier2Penalty
-                artistCount >= cfg.artistTooMuchTier1MinSongs -> cfg.artistTooMuchTier1Penalty
+                artistCount >= ARTIST_TIER_2_MIN_SONGS -> cfg.artistTooMuchTier2Penalty
+                artistCount >= ARTIST_TIER_1_MIN_SONGS -> cfg.artistTooMuchTier1Penalty
                 else -> 0f
             }
             if (artistBasePenalty > 0f && modifier > 0f) {
                 val delta = -(artistBasePenalty * modifier)
                 weight += delta
                 breakdown += WeightAdjustment(
-                    label = "Artist Fatigue ($artistCount songs)",
+                    label = "Artist I Hear Too Much ($artistCount songs)",
                     delta = roundTenth(delta),
                     detail = "-${trimNum(artistBasePenalty)} × ${trimNum(modifier)} modifier"
                 )
             }
         }
 
-        val clamped = weight.coerceIn(cfg.minWeight, cfg.maxWeight)
+        val clamped = weight.coerceIn(cfg.minWeight, MAX_WEIGHT)
         val finalWeight = roundTenth(clamped)
-        val denominator = if (cfg.baseWeight > 0f) cfg.baseWeight else 10f
+        val denominator = if (cfg.baseWeight > 0f) cfg.baseWeight.coerceAtMost(MAX_WEIGHT) else MAX_WEIGHT
         val probability = (finalWeight / denominator).coerceIn(0f, 1f)
 
         return WeightEvaluation(
@@ -211,9 +219,9 @@ object WeightCalculator {
             .map { (name, count) ->
                 val isBlacklisted = blacklistEnabled && count >= cfg.artistBlacklistMinSongs
                 val penalty = when {
-                    isBlacklisted -> cfg.baseWeight
-                    count >= cfg.artistTooMuchTier2MinSongs -> cfg.artistTooMuchTier2Penalty * weightModifier
-                    count >= cfg.artistTooMuchTier1MinSongs -> cfg.artistTooMuchTier1Penalty * weightModifier
+                    isBlacklisted -> cfg.baseWeight.coerceAtMost(MAX_WEIGHT)
+                    count >= ARTIST_TIER_2_MIN_SONGS -> cfg.artistTooMuchTier2Penalty * weightModifier
+                    count >= ARTIST_TIER_1_MIN_SONGS -> cfg.artistTooMuchTier1Penalty * weightModifier
                     else -> 0f
                 }
                 ArtistFatigueEntry(

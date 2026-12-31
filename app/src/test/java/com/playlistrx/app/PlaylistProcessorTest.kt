@@ -1,6 +1,7 @@
 package com.playlistrx.app
 
 import com.playlistrx.app.data.spotify.ManagedPlaylistGuard
+import com.playlistrx.app.data.spotify.SpotifyApiException
 import com.playlistrx.app.data.spotify.SpotifyGateway
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.ManagedPlaylistRole
@@ -9,11 +10,13 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.RejectionCategory
 import com.playlistrx.app.domain.SpotifyUserProfile
 import com.playlistrx.app.domain.TrackMetadata
+import com.playlistrx.app.worker.RefillWorker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
 import kotlin.random.Random
 
 class PlaylistProcessorTest {
@@ -24,6 +27,7 @@ class PlaylistProcessorTest {
 
         val trackWrites = mutableListOf<Pair<String, String>>() // (action, playlistId)
         val coverWrites = mutableListOf<String>()
+        val updatedDescriptions = mutableMapOf<String, String>()
         val requestedDescriptions = mutableMapOf<ManagedPlaylistRole, String>()
         val playlists = mutableMapOf<String, MutableList<String>>(
             "pl_chill" to mutableListOf("s1", "s2", "s3", "s4", "s5", "s_dup", "s_bl"),
@@ -109,6 +113,16 @@ class PlaylistProcessorTest {
             apiCallCount++
         }
 
+        override suspend fun updateManagedPlaylistDescription(
+            playlistId: String,
+            description: String,
+            guard: ManagedPlaylistGuard
+        ) {
+            guard.requireTrackWriteAllowed(playlistId)
+            updatedDescriptions[playlistId] = description
+            apiCallCount++
+        }
+
         override suspend fun uploadManagedPlaylistCover(playlistId: String, jpegBytes: ByteArray, guard: ManagedPlaylistGuard) {
             guard.requireCoverWriteAllowed(playlistId)
             coverWrites += playlistId
@@ -139,12 +153,15 @@ class PlaylistProcessorTest {
             radio = AppSettings().radio.copy(
                 numberOfRadioArtists = 5,
                 radioArtistSongs = 5,
-                removeRadioSongsByWeight = false,
-                includeDiscoverWeeklyInRadio = true
+                removeRadioSongsByWeight = false
             )
         )
 
         val result = processor.runFullPrescription(settings, trigger = "Test")
+
+        // Verify logs carry real wall-clock timestamps like [12/30 11:55:11 AM]
+        val stampRegex = Regex("""^\[\d{2}/\d{2} \d{1,2}:\d{2}:\d{2} [AP]M\] """)
+        assertTrue("Expected timestamped log line, got: ${result.logs.firstOrNull()}", result.logs.all { stampRegex.containsMatchIn(it) })
 
         // Verify strict safety invariant: track writes ONLY hit Master & Radio
         val writtenPlaylistIds = fake.trackWrites.map { it.second }.toSet()
@@ -160,14 +177,14 @@ class PlaylistProcessorTest {
         val masterTracks = fake.playlists["pl_master"]!!
         assertFalse(masterTracks.contains("s_bl"))
 
-        // Verify Radio excluded "Live" track and included Discover Weekly
+        // Verify Radio excluded "Live" track and picked artist track r1 (Discover Weekly integration removed)
         val radioTracks = fake.playlists["pl_radio"]!!
-        assertTrue(radioTracks.contains("dw1"))
         assertTrue(radioTracks.contains("r1"))
         assertFalse(radioTracks.contains("r_live"))
+        assertFalse(radioTracks.contains("dw1"))
 
-        // Verify Master truncated to 3 BEFORE mixing Radio (2 tracks: dw1, r1) => total 5
-        assertEquals(5, masterTracks.size)
+        // Verify Master truncated to 3 BEFORE mixing Radio (1 track: r1) => total 4
+        assertEquals(4, masterTracks.size)
         assertTrue(result.record.success)
 
         // Verify Spotify playlist descriptions match exact requested text
@@ -184,15 +201,23 @@ class PlaylistProcessorTest {
             fake.requestedDescriptions[ManagedPlaylistRole.TOO_MUCH]
         )
 
+        // Verify Master & Radio Spotify descriptions stamped with Last updated by PlaylistRX, and TOO_MUCH untouched
+        assertTrue(
+            fake.updatedDescriptions["pl_master"]!!.startsWith(ManagedPlaylistRole.MASTER.playlistDescription) &&
+                fake.updatedDescriptions["pl_master"]!!.contains("Last updated by PlaylistRX:")
+        )
+        assertTrue(
+            fake.updatedDescriptions["pl_radio"]!!.startsWith(ManagedPlaylistRole.RADIO.playlistDescription) &&
+                fake.updatedDescriptions["pl_radio"]!!.contains("Last updated by PlaylistRX:")
+        )
+        assertFalse(fake.updatedDescriptions.containsKey("pl_toomuch"))
+
         // Verify deduplication still occurred (Alpha appears at most once) and duplicates are NOT listed as rejections
         assertTrue(masterTracks.count { it == "s1" || it == "s_dup" } <= 1)
 
-        // Verify unplaylisted tracks (Discover Weekly & Radio discoveries) start at 9 while personal playlist tracks start at 10
+        // Verify unplaylisted Radio discovery (r1) starts at 9 while personal playlist tracks start at 10
         val radioEntries = result.snapshots[ManagedPlaylistRole.RADIO.name]!!.tracks
-        val dwEntry = radioEntries.first { it.track.id == "dw1" }
         val r1Entry = radioEntries.first { it.track.id == "r1" }
-        assertTrue(dwEntry.evaluation.notInUserPlaylist)
-        assertEquals(9f, dwEntry.evaluation.baseWeight, 0.01f)
         assertTrue(r1Entry.evaluation.notInUserPlaylist)
         assertEquals(9f, r1Entry.evaluation.baseWeight, 0.01f)
 
@@ -209,5 +234,87 @@ class PlaylistProcessorTest {
         assertFalse(masterRejected.any { it.category == RejectionCategory.DEDUPLICATED })
         assertTrue(masterRejected.any { it.category == RejectionCategory.MASTER_CAP_TRUNCATED })
         assertTrue(radioRejected.any { it.category == RejectionCategory.EXCLUDED_WORD && it.track.id == "r_live" })
+
+        // Verify scheduled-run completion notification report contains rich run metrics
+        val (summary, report) = RefillWorker.buildSuccessReport(result)
+        assertTrue(summary.contains("Master"))
+        assertTrue(summary.contains("Radio"))
+        assertTrue(summary.contains("API calls"))
+        assertTrue(report.contains("Master:"))
+        assertTrue(report.contains("Radio:"))
+        assertTrue(report.contains("Too Much:"))
+    }
+
+    @Test
+    fun consecutive429sTriggerRadioCircuitBreakerWithoutHanging() = runTest {
+        val baseFake = FakeSpotifyGateway()
+        // Seed Master with 4 distinct artists so the 3-consecutive-429 breaker trips before the 4th
+        baseFake.playlists["pl_master"] = mutableListOf("s1", "s3", "s5", "dw1")
+        val rateLimitedArtists = mutableListOf<String>()
+        val gateway = object : SpotifyGateway by baseFake {
+            override suspend fun getArtistTopTracks(artistId: String, artistName: String, market: String): List<TrackMetadata> {
+                rateLimitedArtists += artistId
+                throw SpotifyApiException(429, "Rate limited")
+            }
+        }
+        val processor = PlaylistProcessor(gateway = gateway, random = Random(1))
+        val settings = AppSettings(
+            global = AppSettings().global.copy(playlistsToInclude = listOf("Chill")),
+            master = AppSettings().master.copy(masterSongsLimit = 10, includeRadioInMaster = true),
+            radio = AppSettings().radio.copy(numberOfRadioArtists = 10)
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Scheduled")
+        assertTrue(result.record.success)
+        assertEquals(3, rateLimitedArtists.size)
+        assertTrue(result.record.warnings.any { it.contains("early") || it.contains("429") })
+        assertTrue(result.logs.any { it.contains("Stopping Radio artist lookups early") })
+        // Even though Radio artists were rate limited, Master still completed cleanly
+        assertTrue(baseFake.playlists["pl_master"]!!.isNotEmpty())
+    }
+
+    @Test
+    fun spotifyDescriptionAppendsTimestampForMasterAndRadio() {
+        val ts = LocalDateTime.of(2026, 12, 31, 3, 2)
+        assertEquals(
+            "${ManagedPlaylistRole.MASTER.playlistDescription}. Last updated by PlaylistRX: 3:02 AM, 12.31.26",
+            PlaylistProcessor.buildSpotifyDescription(ManagedPlaylistRole.MASTER, ts)
+        )
+        assertEquals(
+            "${ManagedPlaylistRole.RADIO.playlistDescription}. Last updated by PlaylistRX: 3:02 AM, 12.31.26",
+            PlaylistProcessor.buildSpotifyDescription(ManagedPlaylistRole.RADIO, ts)
+        )
+    }
+
+    @Test
+    fun radioSongsToMixIntoMasterCapsMixedRadioTracks() = runTest {
+        val fake = FakeSpotifyGateway()
+        val processor = PlaylistProcessor(
+            gateway = fake,
+            coverProvider = { byteArrayOf(1, 2, 3) },
+            random = Random(7)
+        )
+        val settings = AppSettings(
+            global = AppSettings().global.copy(
+                playlistsToInclude = listOf("Chill"),
+                excludedWords = listOf("Live"),
+                assignPlaylistCovers = false
+            ),
+            master = AppSettings().master.copy(
+                masterSongsLimit = 10,
+                includeRadioInMaster = true,
+                radioSongsToMixIntoMaster = 0
+            ),
+            radio = AppSettings().radio.copy(
+                numberOfRadioArtists = 5,
+                radioArtistSongs = 5,
+                removeRadioSongsByWeight = false
+            )
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Test")
+        assertTrue(result.record.success)
+        assertTrue("Expected r1 in Radio", fake.playlists["pl_radio"]!!.contains("r1"))
+        assertFalse("Expected r1 NOT mixed into Master when mix cap is 0", fake.playlists["pl_master"]!!.contains("r1"))
     }
 }

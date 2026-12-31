@@ -4,6 +4,8 @@ import com.playlistrx.app.domain.ScheduleFrequency
 import com.playlistrx.app.domain.ScheduleSettings
 import com.playlistrx.app.worker.RefillScheduler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -38,5 +40,18 @@ class RefillSchedulerTest {
         val settings = ScheduleSettings(frequency = ScheduleFrequency.CUSTOM_HOURS, customIntervalHours = 6)
         val next = RefillScheduler.computeNextRunTime(settings, now)
         assertEquals(16, next.hour)
+    }
+
+    @Test
+    fun isRunMissedDetectsOverdueScheduledRuns() {
+        val target = 1_000_000L
+        // Past target with no run since target -> missed!
+        assertTrue(RefillScheduler.isRunMissed(target, lastSuccessfulRunEpochMs = 500_000L, nowEpochMs = 1_200_000L))
+        // Past target, but a run already succeeded after target -> NOT missed
+        assertFalse(RefillScheduler.isRunMissed(target, lastSuccessfulRunEpochMs = 1_050_000L, nowEpochMs = 1_200_000L))
+        // Target is still in the future -> NOT missed
+        assertFalse(RefillScheduler.isRunMissed(target, lastSuccessfulRunEpochMs = 500_000L, nowEpochMs = 900_000L))
+        // No target armed -> NOT missed
+        assertFalse(RefillScheduler.isRunMissed(0L, lastSuccessfulRunEpochMs = 0L, nowEpochMs = 1_200_000L))
     }
 }

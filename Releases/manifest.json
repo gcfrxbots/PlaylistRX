@@ -1,15 +1,15 @@
 ﻿{
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
-  "branch": "main",
-  "updatedAtUtc": "2026-12-29T22:03:03Z",
+  "branch": "dev",
+  "updatedAtUtc": "2026-12-31T16:10:27Z",
   "app": {
-    "versionCode": 8,
-    "versionName": "1.3.4",
+    "versionCode": 16,
+    "versionName": "1.5.5",
     "file": "PlaylistRX.apk",
-    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/main/Releases/PlaylistRX.apk",
-    "sha256": "9e17e9ea30fb9b24109ad40b2fd85d9af3a7deec0e74cd55b75eca9a5973a61d",
-    "sizeBytes": 9081833,
-    "notes": "Added global and per-playlist Starting Weight (Not in My Playlists) setting (default 9), excluding Discover Weekly, Spotify auto-playlists, and [RX] playlists, plus Weight Preview toggle and breakdown label."
+    "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
+    "sha256": "dffc8794c65f50f6fdf893f41d86738c5023505f91c446954b5d782bda671459",
+    "sizeBytes": 9131137,
+    "notes": "Appended Last updated by PlaylistRX timestamp to [RX] Master and [RX] Radio Spotify descriptions on each run, removed the (ovr) label from the playlist Settings tab, and added a Radio songs to shuffle into Master slider (0 to estimated Radio pool) under Mix Radio Into Master."
   }
 }
