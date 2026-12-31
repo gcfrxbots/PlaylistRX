@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-31T15:33:35Z",
+  "updatedAtUtc": "2026-12-31T15:47:53Z",
   "app": {
-    "versionCode": 13,
-    "versionName": "1.5.2",
+    "versionCode": 14,
+    "versionName": "1.5.3",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "41ec4624a0db141b1b1a5a26a313d57817ff9ebcb6d8e38337c7eb0917a1b131",
+    "sha256": "c6d33b276397a9799c566dd5d7ff1a243eb5d27ce0ec2fa5b4c108cf8c1c6402",
     "sizeBytes": 9131141,
-    "notes": "Simplified weight settings: fixed max weight at 10, capped starting weights at 10, removed rotation cutoffs and Most-Played Songs Checked (always checks top 200), renamed penalties to Top 50/100/200 songs penalty and Artist I Hear Too Much 3x/6x, moved artist penalties next to Songs I Hear Too Much settings, and updated all short Too Much labels to Songs I Hear Too Much."
+    "notes": "Reworded Weight Penalty Multiplier and Customize All Weights and Thresholds, removed the Weight Preview widget, and updated all Songs I Hear Too Much, Artist I Hear Too Much, and Top 50/100/200 penalty subtexts to show live shuffle-in / filtered-out percentages in both Global and per-playlist settings."
   }
 }

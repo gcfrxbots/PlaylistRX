@@ -1085,12 +1085,12 @@ private fun PlaylistDetailView(
                             item {
                                 val gw = settings.global.weighting
                                 val gMod = settings.global.weightModifier
-                                fun impactText(basePenalty: Float): String {
+                                fun shuffleInPct(basePenalty: Float): Int {
                                     val effBase = gw.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
                                     val after = (effBase - basePenalty * gMod).coerceIn(gw.minWeight, WeightCalculator.MAX_WEIGHT)
-                                    val pct = if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
-                                    return "Drops a ${WeightCalculator.trimNum(effBase)} song → ${WeightCalculator.trimNum(after)} ($pct% chance)"
+                                    return if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
                                 }
+                                fun filteredOutPct(basePenalty: Float): Int = (100 - shuffleInPct(basePenalty)).coerceIn(0, 100)
                                 RxCard(accentBorder = true) {
                                     RxSectionHeader("How Songs I Hear Too Much Works")
                                     Spacer(Modifier.height(6.dp))
@@ -1113,7 +1113,7 @@ private fun PlaylistDetailView(
                                         valueText = "-${WeightCalculator.trimNum(gw.tooMuchOncePenalty)}",
                                         value = gw.tooMuchOncePenalty,
                                         valueRange = 0f..10f,
-                                        subtitle = impactText(gw.tooMuchOncePenalty),
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${shuffleInPct(gw.tooMuchOncePenalty)}% chance to be shuffled in each run",
                                         onValueChange = { v ->
                                             onUpdateSettings {
                                                 it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v))))
@@ -1125,7 +1125,7 @@ private fun PlaylistDetailView(
                                         valueText = "-${WeightCalculator.trimNum(gw.tooMuchTwicePenalty)}",
                                         value = gw.tooMuchTwicePenalty,
                                         valueRange = 0f..10f,
-                                        subtitle = impactText(gw.tooMuchTwicePenalty),
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${shuffleInPct(gw.tooMuchTwicePenalty)}% chance to be shuffled in each run",
                                         onValueChange = { v ->
                                             onUpdateSettings {
                                                 it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v))))
@@ -1137,7 +1137,7 @@ private fun PlaylistDetailView(
                                         valueText = "-${WeightCalculator.trimNum(gw.tooMuchThreePlusPenalty)}",
                                         value = gw.tooMuchThreePlusPenalty,
                                         valueRange = 0f..10f,
-                                        subtitle = impactText(gw.tooMuchThreePlusPenalty),
+                                        subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${shuffleInPct(gw.tooMuchThreePlusPenalty)}% chance to be shuffled in each run",
                                         onValueChange = { v ->
                                             onUpdateSettings {
                                                 it.copy(global = it.global.copy(weighting = it.global.weighting.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v))))
@@ -1150,7 +1150,7 @@ private fun PlaylistDetailView(
                                         valueText = "-${WeightCalculator.trimNum(gw.artistTooMuchTier1Penalty)}",
                                         value = gw.artistTooMuchTier1Penalty,
                                         valueRange = 0f..10f,
-                                        subtitle = "3 or more songs by this artist in Songs I Hear Too Much",
+                                        subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(gw.artistTooMuchTier1Penalty)}% chance to be filtered out",
                                         onValueChange = { v ->
                                             onUpdateSettings {
                                                 it.copy(global = it.global.copy(weighting = it.global.weighting.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v))))
@@ -1162,7 +1162,7 @@ private fun PlaylistDetailView(
                                         valueText = "-${WeightCalculator.trimNum(gw.artistTooMuchTier2Penalty)}",
                                         value = gw.artistTooMuchTier2Penalty,
                                         valueRange = 0f..10f,
-                                        subtitle = "6 or more songs by this artist in Songs I Hear Too Much",
+                                        subtitle = "All songs by an artist with 6 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(gw.artistTooMuchTier2Penalty)}% chance to be filtered out",
                                         onValueChange = { v ->
                                             onUpdateSettings {
                                                 it.copy(global = it.global.copy(weighting = it.global.weighting.copy(artistTooMuchTier2Penalty = WeightCalculator.roundTenth(v))))
@@ -1206,9 +1206,9 @@ private fun PlaylistDetailView(
                             )
                             Spacer(Modifier.height(8.dp))
 
-                            // 1. Penalty Multiplier
+                            // 1. Weight Penalty Multiplier
                             OverrideToggleHeader(
-                                label = "Penalty Multiplier",
+                                label = "Weight Penalty Multiplier",
                                 inheritedSummary = "${WeightCalculator.trimNum(settings.global.weightModifier)}×",
                                 isOverridden = overrides.weightModifierOverride != null,
                                 onToggleOverride = { on ->
@@ -1217,11 +1217,11 @@ private fun PlaylistDetailView(
                             )
                             overrides.weightModifierOverride?.let { modOvr ->
                                 RxSliderRow(
-                                    title = "Custom Penalty Multiplier",
+                                    title = "Custom Weight Penalty Multiplier",
                                     valueText = "${WeightCalculator.trimNum(modOvr)}×",
                                     value = modOvr,
                                     valueRange = 0f..3f,
-                                    subtitle = "Scales every penalty for this playlist only (1× = normal, 2× = double).",
+                                    subtitle = "How aggressively songs are filtered out for this playlist. Setting to 2x makes songs twice as likely to be filtered out",
                                     onValueChange = { v ->
                                         saveOverrides(overrides.copy(weightModifierOverride = WeightCalculator.roundTenth(v)))
                                     }
@@ -1424,6 +1424,13 @@ private fun PlaylistDetailView(
                                 }
                             )
                             overrides.weightingOverride?.let { w ->
+                                val effMod = overrides.weightModifierOverride ?: settings.global.weightModifier
+                                fun shuffleInPct(basePenalty: Float): Int {
+                                    val effBase = w.baseWeight.coerceIn(0f, WeightCalculator.MAX_WEIGHT)
+                                    val after = (effBase - basePenalty * effMod).coerceIn(w.minWeight, WeightCalculator.MAX_WEIGHT)
+                                    return if (effBase > 0f) ((after / effBase) * 100f).roundToInt().coerceIn(0, 100) else 0
+                                }
+                                fun filteredOutPct(basePenalty: Float): Int = (100 - shuffleInPct(basePenalty)).coerceIn(0, 100)
                                 RxSliderRow(
                                     title = "Starting Weight for Songs in Your Playlists",
                                     valueText = WeightCalculator.trimNum(w.baseWeight.coerceIn(1f, 10f)),
@@ -1443,6 +1450,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchOncePenalty)}",
                                     value = w.tooMuchOncePenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${shuffleInPct(w.tooMuchOncePenalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1450,6 +1458,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchTwicePenalty)}",
                                     value = w.tooMuchTwicePenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${shuffleInPct(w.tooMuchTwicePenalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1457,6 +1466,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.tooMuchThreePlusPenalty)}",
                                     value = w.tooMuchThreePlusPenalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${shuffleInPct(w.tooMuchThreePlusPenalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1464,7 +1474,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.artistTooMuchTier1Penalty)}",
                                     value = w.artistTooMuchTier1Penalty,
                                     valueRange = 0f..10f,
-                                    subtitle = "3 or more songs by this artist in Songs I Hear Too Much",
+                                    subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier1Penalty)}% chance to be filtered out",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1472,7 +1482,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.artistTooMuchTier2Penalty)}",
                                     value = w.artistTooMuchTier2Penalty,
                                     valueRange = 0f..10f,
-                                    subtitle = "6 or more songs by this artist in Songs I Hear Too Much",
+                                    subtitle = "All songs by an artist with 6 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier2Penalty)}% chance to be filtered out",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(artistTooMuchTier2Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1487,6 +1497,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.topTier1Penalty)}",
                                     value = w.topTier1Penalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "Your top 50 most listened to songs have a ${shuffleInPct(w.topTier1Penalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier1Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1494,6 +1505,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.topTier2Penalty)}",
                                     value = w.topTier2Penalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "Your top 100 most listened to songs have a ${shuffleInPct(w.topTier2Penalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier2Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                                 RxSliderRow(
@@ -1501,6 +1513,7 @@ private fun PlaylistDetailView(
                                     valueText = "-${WeightCalculator.trimNum(w.topTier3Penalty)}",
                                     value = w.topTier3Penalty,
                                     valueRange = 0f..10f,
+                                    subtitle = "Your top 200 most listened to songs have a ${shuffleInPct(w.topTier3Penalty)}% chance to be shuffled in each run",
                                     onValueChange = { v -> saveOverrides(overrides.copy(weightingOverride = w.copy(topTier3Penalty = WeightCalculator.roundTenth(v)))) }
                                 )
                             }
