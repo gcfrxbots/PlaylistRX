@@ -145,7 +145,6 @@ data class RadioPlaylistSettings(
     val numberOfRadioArtists: Int = 80,
     val radioArtistSongs: Int = 8,
     val removeRadioSongsByWeight: Boolean = true,
-    val includeDiscoverWeeklyInRadio: Boolean = true,
     val applyArtistTooMuchPenalty: Boolean = false,
     val applyExcludedWords: Boolean = true,
     val artistTopTracksMarket: String = "US",
@@ -183,6 +182,7 @@ data class UpdateSettings(
 data class AppSettings(
     val spotifyClientId: String = DEFAULT_CLIENT_ID,
     val spotifyRedirectUri: String = DEFAULT_REDIRECT_URI,
+    val initialSetupCompleted: Boolean = false,
     val global: GlobalSettings = GlobalSettings(),
     val master: MasterPlaylistSettings = MasterPlaylistSettings(),
     val radio: RadioPlaylistSettings = RadioPlaylistSettings(),

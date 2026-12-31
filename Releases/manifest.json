@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-30T16:58:45Z",
+  "updatedAtUtc": "2026-12-31T15:05:27Z",
   "app": {
-    "versionCode": 10,
-    "versionName": "1.4.1",
+    "versionCode": 11,
+    "versionName": "1.5.0",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "13e0e5c2b208759ae01534b269d285dd86c9f0e3585114e88748a9f3d9b7db9a",
-    "sizeBytes": 9114757,
-    "notes": "Fixed missed 3:00 AM scheduled runs with dual AlarmManager + WorkManager scheduling, startup REPLACE fix, missed-run catch-up, boot/update/timezone re-arming, HyperOS/Xiaomi Background Reliability settings panel, cold-start cache load, and real wall-clock [MM/dd h:mm:ss a] timestamps on all logs."
+    "sha256": "d81c2db4cf8d21b6dd3e7b68c16f315892569dbef4f62f34fa80fbec5e4e5650",
+    "sizeBytes": 9131141,
+    "notes": "Removed Discover Weekly integration, added the 4-screen Initial Setup Wizard (auto-shown after first login and relaunchable from Settings), added Too Much weight impact & auto-blacklist sliders under Songs I Hear Too Much settings, and reworded weight settings for clearer plain-English descriptions."
   }
 }

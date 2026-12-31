@@ -466,10 +466,7 @@ private fun PlaylistRuledEntry(
             if (settings.master.includeRadioInMaster) append(" · + Radio")
             append(" · ${WeightCalculator.trimNum(effective.weightModifier)}× strict")
         }
-        ManagedPlaylistRole.RADIO -> buildString {
-            append("${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}")
-            if (settings.radio.includeDiscoverWeeklyInRadio) append(" · + DW")
-        }
+        ManagedPlaylistRole.RADIO -> "${settings.radio.numberOfRadioArtists} artists × ${settings.radio.radioArtistSongs}"
         ManagedPlaylistRole.TOO_MUCH -> {
             val blCount = snapshot?.artistFatigue?.count { it.isBlacklisted } ?: 0
             "Read-only input · $blCount hidden artists"

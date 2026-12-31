@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 10,
-  "versionName": "1.4.1",
+  "versionCode": 11,
+  "versionName": "1.5.0",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Fixed missed 3:00 AM runs (AlarmManager + WorkManager, startup REPLACE bug, HyperOS Background Reliability panel) and added wall-clock timestamps to all logs.",
-  "sha256": "13e0e5c2b208759ae01534b269d285dd86c9f0e3585114e88748a9f3d9b7db9a",
-  "publishedAt": "2026-12-30T16:58:45Z"
+  "releaseNotes": "Removed Discover Weekly, added 4-screen Initial Setup Wizard, added Too Much weight/blacklist sliders, and clarified weight settings wording.",
+  "sha256": "d81c2db4cf8d21b6dd3e7b68c16f315892569dbef4f62f34fa80fbec5e4e5650",
+  "publishedAt": "2026-12-31T15:05:27Z"
 }

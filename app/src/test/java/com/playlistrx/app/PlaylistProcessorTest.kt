@@ -141,8 +141,7 @@ class PlaylistProcessorTest {
             radio = AppSettings().radio.copy(
                 numberOfRadioArtists = 5,
                 radioArtistSongs = 5,
-                removeRadioSongsByWeight = false,
-                includeDiscoverWeeklyInRadio = true
+                removeRadioSongsByWeight = false
             )
         )
 
@@ -166,14 +165,14 @@ class PlaylistProcessorTest {
         val masterTracks = fake.playlists["pl_master"]!!
         assertFalse(masterTracks.contains("s_bl"))
 
-        // Verify Radio excluded "Live" track and included Discover Weekly
+        // Verify Radio excluded "Live" track and picked artist track r1 (Discover Weekly integration removed)
         val radioTracks = fake.playlists["pl_radio"]!!
-        assertTrue(radioTracks.contains("dw1"))
         assertTrue(radioTracks.contains("r1"))
         assertFalse(radioTracks.contains("r_live"))
+        assertFalse(radioTracks.contains("dw1"))
 
-        // Verify Master truncated to 3 BEFORE mixing Radio (2 tracks: dw1, r1) => total 5
-        assertEquals(5, masterTracks.size)
+        // Verify Master truncated to 3 BEFORE mixing Radio (1 track: r1) => total 4
+        assertEquals(4, masterTracks.size)
         assertTrue(result.record.success)
 
         // Verify Spotify playlist descriptions match exact requested text
@@ -193,12 +192,9 @@ class PlaylistProcessorTest {
         // Verify deduplication still occurred (Alpha appears at most once) and duplicates are NOT listed as rejections
         assertTrue(masterTracks.count { it == "s1" || it == "s_dup" } <= 1)
 
-        // Verify unplaylisted tracks (Discover Weekly & Radio discoveries) start at 9 while personal playlist tracks start at 10
+        // Verify unplaylisted Radio discovery (r1) starts at 9 while personal playlist tracks start at 10
         val radioEntries = result.snapshots[ManagedPlaylistRole.RADIO.name]!!.tracks
-        val dwEntry = radioEntries.first { it.track.id == "dw1" }
         val r1Entry = radioEntries.first { it.track.id == "r1" }
-        assertTrue(dwEntry.evaluation.notInUserPlaylist)
-        assertEquals(9f, dwEntry.evaluation.baseWeight, 0.01f)
         assertTrue(r1Entry.evaluation.notInUserPlaylist)
         assertEquals(9f, r1Entry.evaluation.baseWeight, 0.01f)
 
@@ -242,7 +238,7 @@ class PlaylistProcessorTest {
         val settings = AppSettings(
             global = AppSettings().global.copy(playlistsToInclude = listOf("Chill")),
             master = AppSettings().master.copy(masterSongsLimit = 10, includeRadioInMaster = true),
-            radio = AppSettings().radio.copy(numberOfRadioArtists = 10, includeDiscoverWeeklyInRadio = true)
+            radio = AppSettings().radio.copy(numberOfRadioArtists = 10)
         )
 
         val result = processor.runFullPrescription(settings, trigger = "Scheduled")
@@ -250,7 +246,7 @@ class PlaylistProcessorTest {
         assertEquals(3, rateLimitedArtists.size)
         assertTrue(result.record.warnings.any { it.contains("early") || it.contains("429") })
         assertTrue(result.logs.any { it.contains("Stopping Radio artist lookups early") })
-        // Even though Radio artists were rate limited, Master and Discover Weekly completed cleanly
-        assertTrue(baseFake.playlists["pl_radio"]!!.contains("dw1"))
+        // Even though Radio artists were rate limited, Master still completed cleanly
+        assertTrue(baseFake.playlists["pl_master"]!!.isNotEmpty())
     }
 }

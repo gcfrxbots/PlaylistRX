@@ -94,7 +94,6 @@ class SettingsRepository(private val context: Context) {
         val radioArtistSongs = obj.intOrNull("radioArtistSongs") ?: current.radio.radioArtistSongs
         val removeRadioByWeight = obj.boolOrNull("removeRadioSongsByWeight") ?: current.radio.removeRadioSongsByWeight
         val includeRadioInMaster = obj.boolOrNull("includeRadioInMaster") ?: current.master.includeRadioInMaster
-        val includeDwInRadio = obj.boolOrNull("includeDiscoverWeeklyInRadio") ?: current.radio.includeDiscoverWeeklyInRadio
         val artistTooMuch = obj.boolOrNull("artistIHearTooMuch") ?: current.global.artistIHearTooMuchEnabled
         val artistBlacklist = obj.boolOrNull("artistBlacklist") ?: current.global.artistBlacklistEnabled
         val masterSongs = obj.intOrNull("masterSongs") ?: obj.intOrNull("MasterSongs") ?: current.master.masterSongsLimit
@@ -116,8 +115,7 @@ class SettingsRepository(private val context: Context) {
             radio = current.radio.copy(
                 numberOfRadioArtists = numRadioArtists,
                 radioArtistSongs = radioArtistSongs,
-                removeRadioSongsByWeight = removeRadioByWeight,
-                includeDiscoverWeeklyInRadio = includeDwInRadio
+                removeRadioSongsByWeight = removeRadioByWeight
             )
         )
     }

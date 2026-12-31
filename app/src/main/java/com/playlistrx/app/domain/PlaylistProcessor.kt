@@ -312,21 +312,6 @@ class PlaylistProcessor(
             val radioTrackMetadataCache = linkedMapOf<String, TrackMetadata>()
             radioTrackMetadataCache.putAll(tooMuchInfo)
 
-            if (settings.radio.includeDiscoverWeeklyInRadio) {
-                val discoverId = gateway.findPlaylistIdByName("Discover Weekly")
-                if (discoverId != null) {
-                    emit("Preparing Radio", "Reading Discover Weekly…", 0.45f)
-                    val dwTracks = playlistTracksCache.getOrPut(discoverId) {
-                        gateway.getPlaylistTracks(discoverId)
-                    }
-                    radioTrackIds.addAll(dwTracks)
-                    log("Included ${dwTracks.size} tracks from Discover Weekly")
-                } else {
-                    warnings += "Discover Weekly playlist not found"
-                    log("Note: Discover Weekly not found (skipping)")
-                }
-            }
-
             emit("Preparing Radio", "Reading seed tracks from $masterName…", 0.46f)
             var seedTrackIds = playlistTracksCache.getOrPut(masterId) {
                 gateway.getPlaylistTracks(masterId)

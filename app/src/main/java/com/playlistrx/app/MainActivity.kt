@@ -59,6 +59,7 @@ import androidx.core.content.ContextCompat
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.ui.MainViewModel
 import com.playlistrx.app.ui.auth.AuthScreen
+import com.playlistrx.app.ui.components.InitialSetupWizardDialog
 import com.playlistrx.app.ui.home.HomeScreen
 import com.playlistrx.app.ui.playlist.PlaylistsScreen
 import com.playlistrx.app.ui.settings.SettingsScreen
@@ -142,6 +143,7 @@ private enum class MainTab(val label: String) {
 @Composable
 private fun PlaylistRxRoot(viewModel: MainViewModel) {
     val isAuthenticated by viewModel.isAuthenticated.collectAsState()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val cache by viewModel.cache.collectAsState()
     val processing by viewModel.processing.collectAsState()
@@ -203,7 +205,25 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var selectedPlaylistRole by remember { mutableStateOf<ManagedPlaylistRole?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) } // 0=Global, 1=History & Logs, 2=App & Account
+    var manualWizardOpen by remember { mutableStateOf(false) }
     val activityContext = LocalContext.current
+
+    if (manualWizardOpen || (settingsLoaded && !settings.initialSetupCompleted)) {
+        InitialSetupWizardDialog(
+            settings = settings,
+            availablePlaylists = availablePlaylists,
+            loadingPlaylists = loadingPlaylists,
+            onUpdateSettings = viewModel::updateSettings,
+            onLoadPlaylists = viewModel::loadUserPlaylistsForPicker,
+            onComplete = { runNow ->
+                manualWizardOpen = false
+                viewModel.markInitialSetupCompleted()
+                if (runNow) {
+                    viewModel.runPrescriptionNow()
+                }
+            }
+        )
+    }
 
     BackHandler(enabled = currentTab == MainTab.PLAYLISTS && selectedPlaylistRole != null) {
         selectedPlaylistRole = null
@@ -287,6 +307,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                         onOpenUnknownSourcesSettings = { viewModel.openUnknownSourcesSettings(activityContext) },
                         onExportJson = viewModel::exportConfigJson,
                         onImportJson = viewModel::importConfigJson,
+                        onLaunchSetupWizard = { manualWizardOpen = true },
                         onLogout = viewModel::logout
                     )
                 }
