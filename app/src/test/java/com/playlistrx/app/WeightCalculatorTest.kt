@@ -3,6 +3,7 @@ package com.playlistrx.app
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistOverrideConfig
+import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightingConfig
@@ -193,5 +194,61 @@ class WeightCalculatorTest {
         assertEquals(6.5f, outRadioEval.baseWeight, 0.01f)
         assertEquals(6.5f, outRadioEval.finalWeight, 0.01f)
         assertEquals(0.65f, outRadioEval.inclusionProbability, 0.01f)
+    }
+
+    @Test
+    fun contentFiltersDefaultOffAndApplyPenaltiesWhenEnabled() {
+        val defaultFilter = TrackFilterConfig()
+        assertFalse(defaultFilter.genreFilterEnabled)
+        assertFalse(defaultFilter.yearFilterEnabled)
+        assertFalse(defaultFilter.intensityFilterEnabled)
+        assertFalse(defaultFilter.hasAnyActiveFilter)
+
+        val track = TrackMetadata(
+            id = "f1",
+            name = "Modern Chill",
+            artistName = "Synth Band",
+            releaseYear = 2023,
+            artistGenres = listOf("synthpop", "indie pop"),
+            intensityScore = 25,
+            bpm = 90
+        )
+
+        // Genre filter penalizes non-matching genres by -10 default
+        val genreEff = AppSettings(
+            global = AppSettings().global.copy(
+                filters = TrackFilterConfig(genreFilterEnabled = true, allowedGenres = listOf("metal", "rock"))
+            )
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+        val genreEval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), genreEff)
+        assertEquals(0f, genreEval.finalWeight, 0.01f)
+        assertTrue(genreEval.breakdown.any { it.label == "Genre Filter" })
+
+        // Release Year 1970-1990 penalizes 2023 track by -10 default
+        val yearEff = AppSettings(
+            global = AppSettings().global.copy(
+                filters = TrackFilterConfig(yearFilterEnabled = true, minReleaseYear = 1970, maxReleaseYear = 1990)
+            )
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+        val yearEval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), yearEff)
+        assertEquals(0f, yearEval.finalWeight, 0.01f)
+        assertTrue(yearEval.breakdown.any { it.label.startsWith("Release Year") })
+
+        // Intensity/BPM filter penalizes track outside range
+        val intEff = AppSettings(
+            global = AppSettings().global.copy(
+                filters = TrackFilterConfig(
+                    intensityFilterEnabled = true,
+                    minIntensity = 60,
+                    maxIntensity = 100,
+                    minBpm = 120,
+                    maxBpm = 180,
+                    intensityOutsidePenalty = 6f
+                )
+            )
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+        val intEval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), intEff)
+        assertEquals(4f, intEval.finalWeight, 0.01f)
+        assertTrue(intEval.breakdown.any { it.label == "Intensity / BPM" })
     }
 }

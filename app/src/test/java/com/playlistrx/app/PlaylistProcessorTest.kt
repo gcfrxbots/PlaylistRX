@@ -4,6 +4,7 @@ import com.playlistrx.app.data.spotify.ManagedPlaylistGuard
 import com.playlistrx.app.data.spotify.SpotifyApiException
 import com.playlistrx.app.data.spotify.SpotifyGateway
 import com.playlistrx.app.domain.AppSettings
+import com.playlistrx.app.domain.CustomPlaylistConfig
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistProcessor
 import com.playlistrx.app.domain.PlaylistSummaryOption
@@ -56,7 +57,8 @@ class PlaylistProcessorTest {
             "bl3" to TrackMetadata("bl3", "T3", "TiredArtist", "a_tired"),
             "dw1" to TrackMetadata("dw1", "Discovery", "NewAct", "a_new"),
             "r1" to TrackMetadata("r1", "Radio Track 1", "GoodArtist", "a_good"),
-            "r_live" to TrackMetadata("r_live", "Radio Track (Live)", "GoodArtist", "a_good")
+            "r_live" to TrackMetadata("r_live", "Radio Track (Live)", "GoodArtist", "a_good"),
+            "hop1" to TrackMetadata("hop1", "Master of Riff", "Metallica", "a_met")
         )
 
         override suspend fun getCurrentUser() = SpotifyUserProfile("u1", "Grant")
@@ -81,6 +83,22 @@ class PlaylistProcessorTest {
             return id
         }
 
+        override suspend fun getOrCreateCustomManagedPlaylist(
+            customId: String,
+            name: String,
+            description: String,
+            guard: ManagedPlaylistGuard
+        ): String {
+            val id = playlistNames.getOrPut(name) { "pl_custom_$customId" }
+            playlists.putIfAbsent(id, mutableListOf())
+            guard.registerCustom(customId, id, name, "u1")
+            return id
+        }
+
+        override suspend fun getSimilarArtists(artistId: String, artistName: String): List<Pair<String?, String>> {
+            return listOf("a_met" to "Metallica")
+        }
+
         override suspend fun getPlaylistTracks(playlistId: String): List<String> {
             apiCallCount++
             return playlists[playlistId].orEmpty().toList()
@@ -96,7 +114,11 @@ class PlaylistProcessorTest {
 
         override suspend fun getArtistTopTracks(artistId: String, artistName: String, market: String): List<TrackMetadata> {
             apiCallCount++
-            return if (artistId == "a_good") listOf(trackCatalog["r1"]!!, trackCatalog["r_live"]!!) else emptyList()
+            return when {
+                artistId == "a_met" || artistName.equals("Metallica", ignoreCase = true) -> listOf(trackCatalog["hop1"]!!)
+                artistId == "a_good" -> listOf(trackCatalog["r1"]!!, trackCatalog["r_live"]!!)
+                else -> emptyList()
+            }
         }
 
         override suspend fun clearManagedPlaylist(playlistId: String, guard: ManagedPlaylistGuard) {
@@ -316,5 +338,51 @@ class PlaylistProcessorTest {
         assertTrue(result.record.success)
         assertTrue("Expected r1 in Radio", fake.playlists["pl_radio"]!!.contains("r1"))
         assertFalse("Expected r1 NOT mixed into Master when mix cap is 0", fake.playlists["pl_master"]!!.contains("r1"))
+    }
+
+    @Test
+    fun similarArtistHopsAndCustomPlaylistWorkEndToEnd() = runTest {
+        val fake = FakeSpotifyGateway()
+        val processor = PlaylistProcessor(
+            gateway = fake,
+            coverProvider = { byteArrayOf(1, 2, 3) },
+            customCoverProvider = { byteArrayOf(4, 5, 6) },
+            random = Random(11)
+        )
+        val custom = CustomPlaylistConfig(
+            id = "c_metal",
+            name = "[RX] Heavy Mix",
+            coverId = "custom_12",
+            songsLimit = 50,
+            newMusicEnabled = true,
+            newMusicArtistCount = 5,
+            newMusicSongsPerArtist = 3,
+            newMusicApplyWeight = false,
+            similarArtistHopsEnabled = true,
+            similarArtistHopsPercent = 100
+        )
+        val settings = AppSettings(
+            global = AppSettings().global.copy(
+                playlistsToInclude = listOf("Chill"),
+                assignPlaylistCovers = true
+            ),
+            master = AppSettings().master.copy(masterSongsLimit = 10),
+            radio = AppSettings().radio.copy(
+                numberOfRadioArtists = 5,
+                radioArtistSongs = 3,
+                removeRadioSongsByWeight = false,
+                similarArtistHopsEnabled = true,
+                similarArtistHopsPercent = 100
+            ),
+            customPlaylists = listOf(custom)
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Test")
+        assertTrue(result.record.success)
+        assertTrue("Expected hopped Metallica track in Radio", fake.playlists["pl_radio"]!!.contains("hop1"))
+        assertTrue("Expected custom playlist created & populated", fake.playlists["pl_custom_c_metal"]!!.contains("hop1"))
+        assertTrue("Expected custom cover uploaded", fake.coverWrites.contains("pl_custom_c_metal"))
+        assertTrue("Expected custom snapshot saved", result.snapshots.containsKey("CUSTOM_c_metal"))
+        assertEquals(fake.playlists["pl_custom_c_metal"]!!.size, result.record.customPlaylistCounts["c_metal"])
     }
 }

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -29,6 +30,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 class SpotifyApiException(
     val statusCode: Int,
@@ -69,6 +71,17 @@ class SpotifyApiClient(
     @Volatile
     private var playlistDirectoryCache: MutableList<FoundPlaylist>? = null
     private val trackMetadataCache = ConcurrentHashMap<String, TrackMetadata>()
+    private val artistGenresCache = ConcurrentHashMap<String, List<String>>()
+    private val audioFeaturesCache = ConcurrentHashMap<String, Pair<Int, Int>>()
+    private val similarArtistsCache = ConcurrentHashMap<String, List<Pair<String?, String>>>()
+
+    // Dedicated client for unauthenticated public APIs (ReccoBeats audio features, Deezer related artists)
+    private val externalHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 
     // Endpoint capability flags (persisted across calls on this client instance)
     @Volatile
@@ -79,6 +92,10 @@ class SpotifyApiClient(
     private var artistTopTracksRestricted = false
     @Volatile
     private var batchTracksRestricted = false
+    @Volatile
+    private var batchArtistsRestricted = false
+    @Volatile
+    private var relatedArtistsRestricted = false
 
     override val apiCallCount: Int
         get() = counter.get()
@@ -223,6 +240,243 @@ class SpotifyApiClient(
             )
         )
         return id
+    }
+
+    override suspend fun getOrCreateCustomManagedPlaylist(
+        customId: String,
+        name: String,
+        description: String,
+        guard: ManagedPlaylistGuard
+    ): String {
+        val existing = findPlaylistByName(name)
+        if (existing != null) {
+            guard.registerCustom(customId, existing.id, existing.name, existing.ownerId)
+            return existing.id
+        }
+
+        val userId = cachedUserId ?: getCurrentUser().id
+        val bodyJson = buildJsonObject {
+            put("name", name)
+            put("public", false)
+            put("description", description)
+        }.toString()
+
+        val created = try {
+            executeJson("POST", "$baseUrl/me/playlists", bodyJson)
+        } catch (e: SpotifyApiException) {
+            if (e.statusCode == 404 || e.statusCode == 405) {
+                diag("POST /me/playlists returned HTTP ${e.statusCode} — falling back to /users/{id}/playlists")
+                executeJson("POST", "$baseUrl/users/${encode(userId)}/playlists", bodyJson)
+            } else throw e
+        }
+
+        val id = created.str("id")
+            ?: throw SpotifyApiException(500, "Created custom playlist '$name' missing id")
+        val actualName = created.str("name") ?: name
+        val ownerId = created.obj("owner")?.str("id") ?: userId
+        guard.registerCustom(customId, id, actualName, ownerId)
+        playlistDirectoryCache?.add(
+            FoundPlaylist(
+                id = id,
+                name = actualName,
+                ownerId = ownerId,
+                trackCount = 0,
+                description = description
+            )
+        )
+        return id
+    }
+
+    override suspend fun getArtistsGenres(artistIds: List<String>): Map<String, List<String>> {
+        val result = linkedMapOf<String, List<String>>()
+        val missing = mutableListOf<String>()
+        for (aid in artistIds.distinct()) {
+            if (aid.isBlank()) continue
+            val cached = artistGenresCache[aid]
+            if (cached != null) result[aid] = cached else missing += aid
+        }
+        if (missing.isEmpty()) return result
+
+        for (batch in missing.chunked(50)) {
+            if (!batchArtistsRestricted && batch.size > 1) {
+                try {
+                    val joined = batch.joinToString(",") { encode(it) }
+                    val obj = executeJson("GET", "$baseUrl/artists?ids=$joined")
+                    val artists = obj.arr("artists") ?: JsonArray(emptyList())
+                    for (el in artists) {
+                        val a = el as? JsonObject ?: continue
+                        val id = a.str("id") ?: continue
+                        val genres = a.arr("genres")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+                        artistGenresCache[id] = genres
+                        result[id] = genres
+                    }
+                    continue
+                } catch (e: SpotifyApiException) {
+                    if (e.statusCode == 403 || e.statusCode == 404 || e.statusCode == 410) {
+                        batchArtistsRestricted = true
+                        diag("Spotify batch /artists?ids returned HTTP ${e.statusCode} — switching to single-artist lookups")
+                    } else if (e.statusCode == 429) {
+                        diag("Rate limited on batch /artists (429) — continuing with cached genres")
+                        break
+                    } else {
+                        continue
+                    }
+                } catch (_: Exception) {
+                    continue
+                }
+            }
+            for (aid in batch) {
+                try {
+                    val a = executeJson("GET", "$baseUrl/artists/${encode(aid)}")
+                    val genres = a.arr("genres")?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+                    artistGenresCache[aid] = genres
+                    result[aid] = genres
+                } catch (e: SpotifyApiException) {
+                    if (e.statusCode == 429) {
+                        diag("Rate limited on /artists/$aid (429) — stopping genre lookups")
+                        return result
+                    }
+                } catch (_: Exception) {
+                    // Best-effort
+                }
+            }
+        }
+        return result
+    }
+
+    override suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> =
+        withContext(Dispatchers.IO) {
+            val result = linkedMapOf<String, Pair<Int, Int>>()
+            val missing = mutableListOf<String>()
+            for (tid in trackIds.distinct()) {
+                if (tid.isBlank() || tid.startsWith("local:")) continue
+                val cached = audioFeaturesCache[tid]
+                if (cached != null) result[tid] = cached else missing += tid
+            }
+            if (missing.isEmpty()) return@withContext result
+
+            for (batch in missing.chunked(40)) {
+                try {
+                    val joined = batch.joinToString(",") { encode(it) }
+                    val req = Request.Builder()
+                        .url("https://api.reccobeats.com/v1/audio-features?ids=$joined")
+                        .header("Accept", "application/json")
+                        .get()
+                        .build()
+                    val body = externalHttpClient.newCall(req).execute().use { resp ->
+                        if (resp.code == 429) {
+                            diag("ReccoBeats audio-features rate limited (429) — skipping remaining batches")
+                            return@withContext result
+                        }
+                        if (!resp.isSuccessful) {
+                            diag("ReccoBeats audio-features HTTP ${resp.code}")
+                            return@use null
+                        }
+                        resp.body?.string()
+                    } ?: continue
+
+                    val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: continue
+                    val content = root.arr("content") ?: JsonArray(emptyList())
+                    for (el in content) {
+                        val item = el as? JsonObject ?: continue
+                        val href = item.str("href").orEmpty()
+                        val spotifyId = if (href.contains("/track/")) {
+                            href.substringAfterLast("/track/").substringBefore("?").trim()
+                        } else {
+                            item.str("id").orEmpty()
+                        }
+                        if (spotifyId.isBlank()) continue
+                        val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: continue
+                        val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull ?: continue
+                        val bpm = tempo.roundToInt().coerceIn(0, 300)
+                        val tempoNorm = ((tempo - 60.0) / 140.0).coerceIn(0.0, 1.0)
+                        val intensity = ((energy * 0.72 + tempoNorm * 0.28) * 100.0).roundToInt().coerceIn(0, 100)
+                        val pair = intensity to bpm
+                        audioFeaturesCache[spotifyId] = pair
+                        result[spotifyId] = pair
+                    }
+                } catch (e: Exception) {
+                    diag("ReccoBeats audio-features lookup skipped: ${e.message}")
+                }
+            }
+            result
+        }
+
+    override suspend fun getSimilarArtists(
+        artistId: String,
+        artistName: String
+    ): List<Pair<String?, String>> {
+        val cacheKey = "${artistId.lowercase()}|${artistName.lowercase().trim()}"
+        similarArtistsCache[cacheKey]?.let { return it }
+
+        // 1. Try Spotify /artists/{id}/related-artists (only if not already known restricted)
+        if (!relatedArtistsRestricted && artistId.isNotBlank()) {
+            try {
+                val obj = executeJson("GET", "$baseUrl/artists/${encode(artistId)}/related-artists")
+                val list = obj.arr("artists")?.mapNotNull { el ->
+                    val a = el as? JsonObject ?: return@mapNotNull null
+                    val id = a.str("id")
+                    val name = a.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    id to name
+                }.orEmpty()
+                if (list.isNotEmpty()) {
+                    similarArtistsCache[cacheKey] = list
+                    return list
+                }
+            } catch (e: SpotifyApiException) {
+                if (e.statusCode == 403 || e.statusCode == 404 || e.statusCode == 410) {
+                    relatedArtistsRestricted = true
+                    diag("Spotify /artists/{id}/related-artists restricted (HTTP ${e.statusCode}) — switching to Deezer similar artists fallback")
+                } else if (e.statusCode != 429) {
+                    diag("Spotify related-artists error for '$artistName': HTTP ${e.statusCode}")
+                }
+            } catch (_: Exception) {
+                // Fall through to Deezer
+            }
+        }
+
+        // 2. Free public Deezer fallback (works with no API key for all BYOC / Dev Mode apps)
+        if (artistName.isBlank() || artistName.equals("Unknown", ignoreCase = true)) {
+            return emptyList()
+        }
+        val deezerList = withContext(Dispatchers.IO) {
+            try {
+                val searchReq = Request.Builder()
+                    .url("https://api.deezer.com/search/artist?q=${encode(artistName)}&limit=1")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                val searchBody = externalHttpClient.newCall(searchReq).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                } ?: return@withContext emptyList()
+                val searchJson = runCatching { json.parseToJsonElement(searchBody).jsonObject }.getOrNull()
+                    ?: return@withContext emptyList()
+                val dzId = (searchJson.arr("data")?.firstOrNull() as? JsonObject)?.long("id")
+                    ?: return@withContext emptyList()
+
+                val relReq = Request.Builder()
+                    .url("https://api.deezer.com/artist/$dzId/related?limit=15")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                val relBody = externalHttpClient.newCall(relReq).execute().use { resp ->
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                } ?: return@withContext emptyList()
+                val relJson = runCatching { json.parseToJsonElement(relBody).jsonObject }.getOrNull()
+                    ?: return@withContext emptyList()
+                relJson.arr("data")?.mapNotNull { el ->
+                    val a = el as? JsonObject ?: return@mapNotNull null
+                    val n = a.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    if (n.equals(artistName, ignoreCase = true)) return@mapNotNull null
+                    null to n
+                }.orEmpty()
+            } catch (e: Exception) {
+                diag("Deezer similar artists lookup failed for '$artistName': ${e.message}")
+                emptyList()
+            }
+        }
+        similarArtistsCache[cacheKey] = deezerList
+        return deezerList
     }
 
     override suspend fun getPlaylistTracks(playlistId: String): List<String> =
@@ -409,8 +663,8 @@ class SpotifyApiClient(
     ): List<TrackMetadata> {
         val safeMarket = market.ifBlank { "US" }
 
-        // 1. Primary endpoint (only if not already known restricted on this Spotify app)
-        if (!artistTopTracksRestricted) {
+        // 1. Primary endpoint (only if we have a Spotify artistId and it is not already known restricted)
+        if (!artistTopTracksRestricted && artistId.isNotBlank()) {
             try {
                 val obj = executeJson(
                     "GET",
@@ -459,6 +713,7 @@ class SpotifyApiClient(
         }
 
         // 3. Minimal album fallback (at most 1 album crawled) only if search returned nothing
+        if (artistId.isBlank()) return emptyList()
         try {
             val albumsObj = executeJson(
                 "GET",
@@ -754,6 +1009,7 @@ class SpotifyApiClient(
         val artistId = firstArtist?.str("id")
         val album = t.obj("album")
         val albumName = album?.str("name")
+        val releaseYear = album?.str("release_date")?.take(4)?.toIntOrNull()
         val images = album?.arr("images")
         val artUrl = images?.lastOrNull()?.jsonObject?.str("url")
             ?: images?.firstOrNull()?.jsonObject?.str("url")
@@ -764,7 +1020,8 @@ class SpotifyApiClient(
             artistId = artistId,
             albumName = albumName,
             albumArtUrl = artUrl,
-            durationMs = t.long("duration_ms") ?: 0L
+            durationMs = t.long("duration_ms") ?: 0L,
+            releaseYear = releaseYear
         )
     }
 

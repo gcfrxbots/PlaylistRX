@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2026-12-31T16:10:27Z",
+  "updatedAtUtc": "2026-12-31T19:51:43Z",
   "app": {
-    "versionCode": 16,
-    "versionName": "1.5.5",
+    "versionCode": 17,
+    "versionName": "1.6.0",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "dffc8794c65f50f6fdf893f41d86738c5023505f91c446954b5d782bda671459",
-    "sizeBytes": 9131137,
-    "notes": "Appended Last updated by PlaylistRX timestamp to [RX] Master and [RX] Radio Spotify descriptions on each run, removed the (ovr) label from the playlist Settings tab, and added a Radio songs to shuffle into Master slider (0 to estimated Radio pool) under Mix Radio Into Master."
+    "sha256": "ca836d959742acbae0a45d541b663a634ae97b4f369eec6d2c8675de20b6c9b2",
+    "sizeBytes": 10050449,
+    "notes": "Major update: Custom [RX] Playlists with 12 handmade prescription-paper music covers and optional Radio-style New Music mode; Genre, Release Year, and Intensity/BPM filters (via ReccoBeats, off by default, configurable globally and per playlist with -10 default penalty); and Similar Artist Hops for Radio and Custom playlists (Spotify related artists with Deezer public API fallback)."
   }
 }

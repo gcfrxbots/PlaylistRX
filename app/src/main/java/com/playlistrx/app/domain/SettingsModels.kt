@@ -68,6 +68,32 @@ data class WeightingConfig(
 )
 
 @Serializable
+data class TrackFilterConfig(
+    val genreFilterEnabled: Boolean = false,
+    val allowedGenres: List<String> = emptyList(),
+    val genreOutsidePenalty: Float = 10f,
+    val yearFilterEnabled: Boolean = false,
+    val minReleaseYear: Int? = null,
+    val maxReleaseYear: Int? = null,
+    val yearOutsidePenalty: Float = 10f,
+    val intensityFilterEnabled: Boolean = false,
+    val minIntensity: Int = 0,
+    val maxIntensity: Int = 100,
+    val minBpm: Int? = null,
+    val maxBpm: Int? = null,
+    val intensityOutsidePenalty: Float = 10f
+) {
+    val hasActiveGenreFilter: Boolean
+        get() = genreFilterEnabled && allowedGenres.any { it.isNotBlank() }
+
+    val hasActiveYearFilter: Boolean
+        get() = yearFilterEnabled && (minReleaseYear != null || maxReleaseYear != null)
+
+    val hasAnyActiveFilter: Boolean
+        get() = hasActiveGenreFilter || hasActiveYearFilter || intensityFilterEnabled
+}
+
+@Serializable
 data class GlobalSettings(
     val playlistsToInclude: List<String> = listOf("Liked Songs"),
     val weightModifier: Float = 1.0f,
@@ -83,7 +109,8 @@ data class GlobalSettings(
     val masterPlaylistName: String = "[RX] Master",
     val radioPlaylistName: String = "[RX] Radio",
     val tooMuchPlaylistName: String = "[RX] Songs I Hear Too Much",
-    val weighting: WeightingConfig = WeightingConfig()
+    val weighting: WeightingConfig = WeightingConfig(),
+    val filters: TrackFilterConfig = TrackFilterConfig()
 ) {
     fun playlistNameFor(role: ManagedPlaylistRole): String = when (role) {
         ManagedPlaylistRole.MASTER -> ensureRxPrefix(masterPlaylistName, ManagedPlaylistRole.MASTER.displayTitle)
@@ -113,7 +140,8 @@ data class PlaylistOverrideConfig(
     val topTracksCountOverride: Int? = null,
     val topTracksTimeRangeOverride: TopTracksTimeRange? = null,
     val notInUserPlaylistsBaseWeightOverride: Float? = null,
-    val weightingOverride: WeightingConfig? = null
+    val weightingOverride: WeightingConfig? = null,
+    val filtersOverride: TrackFilterConfig? = null
 ) {
     val activeOverrideCount: Int
         get() = listOfNotNull(
@@ -126,7 +154,8 @@ data class PlaylistOverrideConfig(
             topTracksCountOverride,
             topTracksTimeRangeOverride,
             notInUserPlaylistsBaseWeightOverride,
-            weightingOverride
+            weightingOverride,
+            filtersOverride
         ).size
 }
 
@@ -149,8 +178,34 @@ data class RadioPlaylistSettings(
     val applyArtistTooMuchPenalty: Boolean = false,
     val applyExcludedWords: Boolean = true,
     val artistTopTracksMarket: String = "US",
+    val similarArtistHopsEnabled: Boolean = false,
+    val similarArtistHopsPercent: Int = 50,
     val overrides: PlaylistOverrideConfig = PlaylistOverrideConfig()
 )
+
+@Serializable
+data class CustomPlaylistConfig(
+    val id: String,
+    val name: String,
+    val description: String = "A custom shuffled playlist built by PlaylistRX",
+    val coverId: String = "custom_01",
+    val songsLimit: Int = 500,
+    val shuffleTracks: Boolean = true,
+    val applyExcludedWords: Boolean = false,
+    val playlistsToIncludeOverride: List<String>? = null,
+    val newMusicEnabled: Boolean = false,
+    val newMusicArtistCount: Int = 25,
+    val newMusicSongsPerArtist: Int = 5,
+    val newMusicApplyWeight: Boolean = true,
+    val newMusicApplyArtistTooMuchPenalty: Boolean = false,
+    val newMusicApplyExcludedWords: Boolean = true,
+    val newMusicMarket: String = "US",
+    val similarArtistHopsEnabled: Boolean = false,
+    val similarArtistHopsPercent: Int = 50,
+    val overrides: PlaylistOverrideConfig = PlaylistOverrideConfig()
+) {
+    fun displayName(): String = GlobalSettings.ensureRxPrefix(name, "[RX] Custom Mix")
+}
 
 @Serializable
 data class TooMuchPlaylistSettings(
@@ -188,6 +243,7 @@ data class AppSettings(
     val master: MasterPlaylistSettings = MasterPlaylistSettings(),
     val radio: RadioPlaylistSettings = RadioPlaylistSettings(),
     val tooMuch: TooMuchPlaylistSettings = TooMuchPlaylistSettings(),
+    val customPlaylists: List<CustomPlaylistConfig> = emptyList(),
     val schedule: ScheduleSettings = ScheduleSettings(),
     val updates: UpdateSettings = UpdateSettings()
 ) {
@@ -228,7 +284,32 @@ data class AppSettings(
             deduplicateByTitleAndArtist = overrides.deduplicateByTitleAndArtistOverride ?: global.deduplicateByTitleAndArtist,
             topTracksCount = overrides.topTracksCountOverride ?: global.topTracksCount,
             topTracksTimeRange = overrides.topTracksTimeRangeOverride ?: global.topTracksTimeRange,
-            weighting = resolvedWeighting
+            weighting = resolvedWeighting,
+            filters = overrides.filtersOverride ?: global.filters
+        )
+    }
+
+    fun resolveForCustom(custom: CustomPlaylistConfig): EffectivePlaylistSettings {
+        val overrides = custom.overrides
+        val baseWeighting = overrides.weightingOverride ?: global.weighting
+        val resolvedWeighting = overrides.notInUserPlaylistsBaseWeightOverride?.let {
+            baseWeighting.copy(notInUserPlaylistsBaseWeight = it)
+        } ?: baseWeighting
+        return EffectivePlaylistSettings(
+            role = ManagedPlaylistRole.MASTER,
+            playlistsToInclude = custom.playlistsToIncludeOverride ?: global.playlistsToInclude,
+            weightModifier = overrides.weightModifierOverride ?: global.weightModifier,
+            artistIHearTooMuchEnabled = overrides.artistIHearTooMuchOverride ?: global.artistIHearTooMuchEnabled,
+            artistBlacklistEnabled = overrides.artistBlacklistOverride ?: global.artistBlacklistEnabled,
+            manualArtistBlacklist = overrides.manualArtistBlacklistOverride ?: global.manualArtistBlacklist,
+            ignoredOverplayedArtists = global.ignoredOverplayedArtists,
+            excludedWords = overrides.excludedWordsOverride ?: global.excludedWords,
+            applyExcludedWords = custom.applyExcludedWords,
+            deduplicateByTitleAndArtist = overrides.deduplicateByTitleAndArtistOverride ?: global.deduplicateByTitleAndArtist,
+            topTracksCount = overrides.topTracksCountOverride ?: global.topTracksCount,
+            topTracksTimeRange = overrides.topTracksTimeRangeOverride ?: global.topTracksTimeRange,
+            weighting = resolvedWeighting,
+            filters = overrides.filtersOverride ?: global.filters
         )
     }
 
@@ -251,5 +332,6 @@ data class EffectivePlaylistSettings(
     val deduplicateByTitleAndArtist: Boolean = true,
     val topTracksCount: Int = 200,
     val topTracksTimeRange: TopTracksTimeRange = TopTracksTimeRange.MEDIUM_TERM,
-    val weighting: WeightingConfig
+    val weighting: WeightingConfig,
+    val filters: TrackFilterConfig = TrackFilterConfig()
 )

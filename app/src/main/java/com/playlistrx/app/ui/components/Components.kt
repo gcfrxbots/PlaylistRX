@@ -93,6 +93,33 @@ fun ManagedPlaylistRole.coverDrawableRes(): Int = when (this) {
     ManagedPlaylistRole.TOO_MUCH -> R.drawable.cover_too_much
 }
 
+enum class CustomCoverPreset(
+    val coverId: String,
+    val label: String,
+    val assetPath: String,
+    val drawableRes: Int
+) {
+    CUSTOM_01("custom_01", "Mix Tape", "covers/custom_01.jpg", R.drawable.cover_custom_01),
+    CUSTOM_02("custom_02", "Headphones", "covers/custom_02.jpg", R.drawable.cover_custom_02),
+    CUSTOM_03("custom_03", "Soundwave", "covers/custom_03.jpg", R.drawable.cover_custom_03),
+    CUSTOM_04("custom_04", "Strings", "covers/custom_04.jpg", R.drawable.cover_custom_04),
+    CUSTOM_05("custom_05", "Speaker", "covers/custom_05.jpg", R.drawable.cover_custom_05),
+    CUSTOM_06("custom_06", "Melody", "covers/custom_06.jpg", R.drawable.cover_custom_06),
+    CUSTOM_07("custom_07", "Vocals", "covers/custom_07.jpg", R.drawable.cover_custom_07),
+    CUSTOM_08("custom_08", "Crate Dig", "covers/custom_08.jpg", R.drawable.cover_custom_08),
+    CUSTOM_09("custom_09", "Keys", "covers/custom_09.jpg", R.drawable.cover_custom_09),
+    CUSTOM_10("custom_10", "Rhythm", "covers/custom_10.jpg", R.drawable.cover_custom_10),
+    CUSTOM_11("custom_11", "Compact", "covers/custom_11.jpg", R.drawable.cover_custom_11),
+    CUSTOM_12("custom_12", "Energy", "covers/custom_12.jpg", R.drawable.cover_custom_12);
+
+    companion object {
+        fun forId(coverId: String): CustomCoverPreset =
+            entries.firstOrNull { it.coverId == coverId } ?: CUSTOM_01
+    }
+}
+
+fun customCoverDrawableRes(coverId: String): Int = CustomCoverPreset.forId(coverId).drawableRes
+
 fun weightColors(weight: Float, isBlacklisted: Boolean): Pair<Color, Color> = when {
     isBlacklisted || weight <= 0f -> WeightZero to WeightZeroWash
     weight < 4f -> WeightFatigue to WeightFatigueWash

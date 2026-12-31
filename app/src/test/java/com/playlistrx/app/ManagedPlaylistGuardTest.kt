@@ -63,4 +63,20 @@ class ManagedPlaylistGuardTest {
         }
         assertEquals(true, threw)
     }
+
+    @Test
+    fun allowsCustomRxPlaylistWritesAndBlocksNonRxCustomNames() {
+        val guard = ManagedPlaylistGuard("user_123")
+        guard.registerCustom("c1", "pl_custom_1", "[RX] Workout Mix", "user_123")
+        assertEquals("c1", guard.requireTrackWriteAllowed("pl_custom_1").customId)
+        assertEquals("pl_custom_1", guard.requireCoverWriteAllowed("pl_custom_1").id)
+
+        var threw = false
+        try {
+            guard.registerCustom("c2", "pl_bad", "Workout Mix", "user_123")
+        } catch (_: SecurityException) {
+            threw = true
+        }
+        assertEquals(true, threw)
+    }
 }

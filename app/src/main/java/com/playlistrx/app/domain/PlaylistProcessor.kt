@@ -10,6 +10,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 data class ProcessingProgress(
@@ -40,6 +41,7 @@ data class ProcessingResult(
 class PlaylistProcessor(
     private val gateway: SpotifyGateway,
     private val coverProvider: suspend (ManagedPlaylistRole) -> ByteArray? = { null },
+    private val customCoverProvider: suspend (String) -> ByteArray? = { null },
     private val random: Random = Random.Default
 ) {
     private val _progress = MutableStateFlow(ProcessingProgress())
@@ -220,7 +222,12 @@ class PlaylistProcessor(
             val playlistTracksCache = linkedMapOf<String, List<String>>()
             playlistTracksCache[tooMuchId] = tooMuchRawIds
 
-            val needsPersonalIndex = listOf(masterEffective, radioEffective, tooMuchEffective).any {
+            val customEffectives = settings.customPlaylists.associate { it.id to settings.resolveForCustom(it) }
+            val allEffectives = listOf(masterEffective, radioEffective, tooMuchEffective) + customEffectives.values
+            val anyGenreFilterActive = allEffectives.any { it.filters.hasActiveGenreFilter }
+            val anyIntensityFilterActive = allEffectives.any { it.filters.intensityFilterEnabled }
+
+            val needsPersonalIndex = allEffectives.any {
                 it.weighting.notInUserPlaylistsBaseWeight != it.weighting.baseWeight
             }
             val userPlaylistTrackIds: Set<String>? = if (needsPersonalIndex) {
@@ -262,44 +269,88 @@ class PlaylistProcessor(
             // 1. Fetch source playlists helper (cached across Radio fallback and Master generation)
             val sourcePlaylistNames = masterEffective.playlistsToInclude.ifEmpty { listOf("Liked Songs") }
             val cachedSourceTracks = linkedMapOf<String, List<String>>()
-            suspend fun loadSourceTracks(baseFrac: Float = 0.35f, spanFrac: Float = 0.09f): List<String> {
-                if (cachedSourceTracks.isEmpty()) {
-                    sourcePlaylistNames.forEachIndexed { idx, name ->
-                        val startF = baseFrac + spanFrac * (idx.toFloat() / sourcePlaylistNames.size.coerceAtLeast(1))
-                        val endF = baseFrac + spanFrac * ((idx + 1).toFloat() / sourcePlaylistNames.size.coerceAtLeast(1))
-                        emit(
-                            "Reading Sources",
-                            "Loading $name (${idx + 1}/${sourcePlaylistNames.size})…",
-                            startF,
-                            "Reading source: $name"
-                        )
-                        val tracks = if (name.equals("Liked Songs", ignoreCase = true)) {
-                            gateway.getLikedTracks { fetched ->
-                                val micro = (fetched / 500f).coerceAtMost(0.9f)
-                                emit("Reading Sources", "Liked Songs: $fetched tracks loaded…", startF + (endF - startF) * micro)
+            suspend fun loadSourceTracksByNames(
+                names: List<String>,
+                baseFrac: Float,
+                spanFrac: Float
+            ): List<String> {
+                val requested = names.ifEmpty { listOf("Liked Songs") }
+                requested.forEachIndexed { idx, name ->
+                    if (cachedSourceTracks.containsKey(name)) return@forEachIndexed
+                    val startF = baseFrac + spanFrac * (idx.toFloat() / requested.size.coerceAtLeast(1))
+                    val endF = baseFrac + spanFrac * ((idx + 1).toFloat() / requested.size.coerceAtLeast(1))
+                    emit(
+                        "Reading Sources",
+                        "Loading $name (${idx + 1}/${requested.size})…",
+                        startF,
+                        "Reading source: $name"
+                    )
+                    val tracks = if (name.equals("Liked Songs", ignoreCase = true)) {
+                        gateway.getLikedTracks { fetched ->
+                            val micro = (fetched / 500f).coerceAtMost(0.9f)
+                            emit("Reading Sources", "Liked Songs: $fetched tracks loaded…", startF + (endF - startF) * micro)
+                        }
+                    } else {
+                        val pid = gateway.findPlaylistIdByName(name)
+                        if (pid != null) {
+                            playlistTracksCache.getOrPut(pid) {
+                                gateway.getPlaylistTracks(pid) { fetched ->
+                                    val micro = (fetched / 500f).coerceAtMost(0.9f)
+                                    emit("Reading Sources", "$name: $fetched tracks loaded…", startF + (endF - startF) * micro)
+                                }
                             }
                         } else {
-                            val pid = gateway.findPlaylistIdByName(name)
-                            if (pid != null) {
-                                playlistTracksCache.getOrPut(pid) {
-                                    gateway.getPlaylistTracks(pid) { fetched ->
-                                        val micro = (fetched / 500f).coerceAtMost(0.9f)
-                                        emit("Reading Sources", "$name: $fetched tracks loaded…", startF + (endF - startF) * micro)
-                                    }
-                                }
-                            } else {
-                                warnings += "Playlist '$name' was not found"
-                                log("  Warning: source playlist '$name' not found")
-                                emptyList()
-                            }
+                            warnings += "Playlist '$name' was not found"
+                            log("  Warning: source playlist '$name' not found")
+                            emptyList()
                         }
-                        cachedSourceTracks[name] = tracks
-                        emit("Reading Sources", "Loaded $name (${tracks.size} tracks)", endF)
-                        log("  $name: ${tracks.size} tracks")
                     }
-                    log("Sources loaded (${cachedSourceTracks.values.sumOf { it.size }} total refs) · API calls: ${gateway.apiCallCount}")
+                    cachedSourceTracks[name] = tracks
+                    emit("Reading Sources", "Loaded $name (${tracks.size} tracks)", endF)
+                    log("  $name: ${tracks.size} tracks")
                 }
-                return cachedSourceTracks.values.flatten()
+                return requested.flatMap { cachedSourceTracks[it].orEmpty() }
+            }
+            suspend fun loadSourceTracks(baseFrac: Float = 0.35f, spanFrac: Float = 0.09f): List<String> {
+                return loadSourceTracksByNames(sourcePlaylistNames, baseFrac, spanFrac)
+            }
+
+            // Conditional metadata enrichment (0 API calls when filters are OFF)
+            val genreEnrichedArtistIds = mutableSetOf<String>()
+            val intensityEnrichedTrackIds = mutableSetOf<String>()
+            suspend fun enrichCacheForFilters(
+                cache: MutableMap<String, TrackMetadata>,
+                eff: EffectivePlaylistSettings,
+                trackIds: Collection<String>
+            ) {
+                if (eff.filters.hasActiveGenreFilter) {
+                    val artistIds = trackIds.mapNotNull { cache[it]?.artistId?.takeIf(String::isNotBlank) }
+                        .distinct()
+                        .filterNot { genreEnrichedArtistIds.contains(it) }
+                    if (artistIds.isNotEmpty()) {
+                        log("Fetching genres for ${artistIds.size} artist(s)…")
+                        val genresByArtist = gateway.getArtistsGenres(artistIds)
+                        genreEnrichedArtistIds.addAll(artistIds)
+                        cache.entries.toList().forEach { (tid, meta) ->
+                            val aid = meta.artistId ?: return@forEach
+                            val g = genresByArtist[aid] ?: return@forEach
+                            if (g.isNotEmpty()) cache[tid] = meta.copy(artistGenres = g)
+                        }
+                    }
+                }
+                if (eff.filters.intensityFilterEnabled) {
+                    val needAudio = trackIds.distinct()
+                        .filter { cache[it]?.intensityScore == null && !intensityEnrichedTrackIds.contains(it) }
+                    if (needAudio.isNotEmpty()) {
+                        log("Fetching intensity/BPM for ${needAudio.size} track(s) via ReccoBeats…")
+                        val audioMap = gateway.getAudioFeatures(needAudio)
+                        intensityEnrichedTrackIds.addAll(needAudio)
+                        audioMap.forEach { (tid, pair) ->
+                            val meta = cache[tid] ?: return@forEach
+                            cache[tid] = meta.copy(intensityScore = pair.first, bpm = pair.second)
+                        }
+                    }
+                }
             }
 
             // 2. Generate [RX] Radio FIRST (mirrors PlaylistRX.py)
@@ -349,9 +400,51 @@ class PlaylistProcessor(
             val radioRejected = mutableListOf<RejectedTrackEntry>()
             val masterRejected = mutableListOf<RejectedTrackEntry>()
 
+            val radioHopCount = if (settings.radio.similarArtistHopsEnabled && chosenArtistIds.isNotEmpty()) {
+                ((chosenArtistIds.size * settings.radio.similarArtistHopsPercent.coerceIn(0, 100)) / 100.0)
+                    .roundToInt().coerceIn(0, chosenArtistIds.size)
+            } else 0
+            val radioHopIndices = if (radioHopCount > 0) {
+                chosenArtistIds.indices.toList().shuffled(random).take(radioHopCount).toSet()
+            } else emptySet()
+            if (radioHopCount > 0) {
+                log("Similar Artist Hops enabled for Radio: $radioHopCount/${chosenArtistIds.size} slots (${settings.radio.similarArtistHopsPercent}%)")
+            }
+            val usedRadioArtistNames = mutableSetOf<String>()
+
             for ((idx, artistId) in chosenArtistIds.withIndex()) {
-                val artistName = artistIdToName[artistId] ?: "Unknown"
+                val seedArtistName = artistIdToName[artistId] ?: "Unknown"
+                var targetArtistId = artistId
+                var artistName = seedArtistName
                 val progressFrac = 0.48f + 0.26f * ((idx + 1).toFloat() / chosenArtistIds.size.coerceAtLeast(1))
+
+                // Optional Similar Artist Hop
+                if (idx in radioHopIndices) {
+                    emit(
+                        "Generating Radio",
+                        "Finding similar artist to $seedArtistName (${idx + 1}/${chosenArtistIds.size})…",
+                        progressFrac
+                    )
+                    val similar = runCatching { gateway.getSimilarArtists(artistId, seedArtistName) }.getOrDefault(emptyList())
+                    val hopCandidate = similar.shuffled(random).firstOrNull { (_, candName) ->
+                        val lower = candName.lowercase().trim()
+                        if (lower in usedRadioArtistNames || candName.equals(seedArtistName, ignoreCase = true)) return@firstOrNull false
+                        val autoBl = radioEffective.artistBlacklistEnabled &&
+                            radioAutoBlacklist.any { candName.contains(it, ignoreCase = true) }
+                        val manualBl = radioEffective.artistBlacklistEnabled &&
+                            radioEffective.manualArtistBlacklist.any { it.isNotBlank() && candName.contains(it.trim(), ignoreCase = true) }
+                        !autoBl && !manualBl
+                    }
+                    if (hopCandidate != null) {
+                        targetArtistId = hopCandidate.first.orEmpty()
+                        artistName = hopCandidate.second
+                        log("  Hop: $seedArtistName → $artistName")
+                    } else {
+                        log("  Hop fallback: no similar artist found for $seedArtistName — keeping seed artist")
+                    }
+                }
+                usedRadioArtistNames += artistName.lowercase().trim()
+
                 emit(
                     "Generating Radio",
                     "Artist ${idx + 1}/${chosenArtistIds.size}: $artistName",
@@ -390,7 +483,7 @@ class PlaylistProcessor(
                 }
 
                 val topSongs = try {
-                    val fetched = gateway.getArtistTopTracks(artistId, artistName, settings.radio.artistTopTracksMarket)
+                    val fetched = gateway.getArtistTopTracks(targetArtistId, artistName, settings.radio.artistTopTracksMarket)
                     consecutiveRateLimits = 0
                     fetched
                 } catch (e: SpotifyApiException) {
@@ -418,9 +511,14 @@ class PlaylistProcessor(
                     emptyList()
                 }
 
+                topSongs.forEach { radioTrackMetadataCache.putIfAbsent(it.id, it) }
+                if (radioEffective.filters.hasAnyActiveFilter && topSongs.isNotEmpty()) {
+                    enrichCacheForFilters(radioTrackMetadataCache, radioEffective, topSongs.map { it.id })
+                }
+
                 val eligible = mutableListOf<String>()
-                for (t in topSongs) {
-                    radioTrackMetadataCache.putIfAbsent(t.id, t)
+                for (rawT in topSongs) {
+                    val t = radioTrackMetadataCache[rawT.id] ?: rawT
                     val eval = WeightCalculator.evaluate(
                         track = t,
                         topPositions = radioTopPositions,
@@ -502,6 +600,16 @@ class PlaylistProcessor(
                 radioTrackMetadataCache.putAll(fetched)
             } else {
                 log("All ${uniqueSourceIds.size} Master source tracks resolved from cache (0 extra API calls)")
+            }
+
+            if (anyGenreFilterActive || anyIntensityFilterActive) {
+                emit("Enriching Filters", "Loading genre / audio metadata for active filters…", 0.845f)
+                if (masterEffective.filters.hasAnyActiveFilter) {
+                    enrichCacheForFilters(radioTrackMetadataCache, masterEffective, uniqueSourceIds)
+                }
+                if (tooMuchEffective.filters.hasAnyActiveFilter) {
+                    enrichCacheForFilters(radioTrackMetadataCache, tooMuchEffective, tooMuchRawIds)
+                }
             }
 
             emit("Generating Master", "Applying weights & filters to ${uniqueSourceIds.size} tracks…", 0.85f)
@@ -673,6 +781,190 @@ class PlaylistProcessor(
             }
 
             val nowMs = System.currentTimeMillis()
+            val allSnapshots = linkedMapOf<String, PlaylistSnapshot>()
+            val customCounts = linkedMapOf<String, Int>()
+
+            // 5. Generate Custom [RX] Playlists
+            if (settings.customPlaylists.isNotEmpty()) {
+                val customRunTs = LocalDateTime.now()
+                settings.customPlaylists.forEachIndexed { cIdx, custom ->
+                    val cName = custom.displayName()
+                    val cEff = customEffectives[custom.id] ?: settings.resolveForCustom(custom)
+                    val cTopPos = topPositionsFor(cEff)
+                    val cAutoBl = WeightCalculator.computeAutoBlacklistedArtists(
+                        artistTooMuchCounts, cEff.weighting.artistBlacklistMinSongs
+                    )
+                    emit("Custom Playlists", "Building $cName (${cIdx + 1}/${settings.customPlaylists.size})…", 0.96f, "Generating custom playlist: $cName")
+                    val customId = gateway.getOrCreateCustomManagedPlaylist(custom.id, cName, custom.description, guard)
+                    val cRawIds = loadSourceTracksByNames(cEff.playlistsToInclude, 0.96f, 0.01f)
+                    val cUniqueIds = cRawIds.distinct()
+                    val cMissing = cUniqueIds.filterNot { radioTrackMetadataCache.containsKey(it) }
+                    if (cMissing.isNotEmpty()) {
+                        radioTrackMetadataCache.putAll(gateway.getTracksInfo(cMissing))
+                    }
+                    if (cEff.filters.hasAnyActiveFilter) {
+                        enrichCacheForFilters(radioTrackMetadataCache, cEff, cUniqueIds)
+                    }
+
+                    val cDedup = linkedMapOf<String, TrackMetadata>()
+                    for (tid in cUniqueIds) {
+                        val meta = radioTrackMetadataCache[tid] ?: continue
+                        val k = if (cEff.deduplicateByTitleAndArtist) "${meta.name} - ${meta.artistName}" else meta.id
+                        cDedup[k] = meta
+                    }
+                    val cSelected = mutableListOf<String>()
+                    val cRejected = mutableListOf<RejectedTrackEntry>()
+                    for (meta in cDedup.values) {
+                        val eval = WeightCalculator.evaluate(
+                            meta, cTopPos, tooMuchCounts, artistTooMuchCounts, cAutoBl, cEff,
+                            userPlaylistTrackIds = userPlaylistTrackIds
+                        )
+                        if (eval.isBlacklisted) {
+                            cRejected += RejectedTrackEntry(meta, eval.blacklistReason ?: "Blacklisted artist", RejectionCategory.BLACKLISTED_ARTIST, eval)
+                            continue
+                        }
+                        val matchedWord = if (cEff.applyExcludedWords) {
+                            WeightCalculator.findMatchingExcludedWord(meta.name, cEff.excludedWords)
+                        } else null
+                        if (matchedWord != null) {
+                            cRejected += RejectedTrackEntry(meta, "Title contains excluded word \"$matchedWord\"", RejectionCategory.EXCLUDED_WORD, eval)
+                            continue
+                        }
+                        if (random.nextDouble() < eval.inclusionProbability.toDouble()) {
+                            cSelected += meta.id
+                        } else {
+                            val pct = (eval.inclusionProbability * 100f).toInt()
+                            cRejected += RejectedTrackEntry(meta, "Did not pass weight roll (weight ${WeightCalculator.trimNum(eval.finalWeight)}, $pct% chance)", RejectionCategory.WEIGHT_ROLLED_OUT, eval)
+                        }
+                    }
+
+                    if (custom.shuffleTracks) cSelected.shuffle(random)
+                    val cLimit = custom.songsLimit.coerceAtLeast(1)
+                    val cFinal = if (cSelected.size > cLimit) {
+                        cSelected.drop(cLimit).forEach { droppedId ->
+                            val meta = radioTrackMetadataCache[droppedId] ?: return@forEach
+                            val eval = WeightCalculator.evaluate(meta, cTopPos, tooMuchCounts, artistTooMuchCounts, cAutoBl, cEff, userPlaylistTrackIds)
+                            cRejected += RejectedTrackEntry(meta, "Trimmed by songs cap ($cLimit max)", RejectionCategory.MASTER_CAP_TRUNCATED, eval)
+                        }
+                        cSelected.take(cLimit).toMutableList()
+                    } else {
+                        cSelected.toMutableList()
+                    }
+
+                    // Optional "New Music" (Radio-style discovery + Similar Artist Hops) for custom playlist
+                    if (custom.newMusicEnabled) {
+                        val cArtistMap = linkedMapOf<String, String>()
+                        cUniqueIds.forEach { tid ->
+                            val m = radioTrackMetadataCache[tid] ?: return@forEach
+                            if (!m.artistId.isNullOrBlank()) cArtistMap.putIfAbsent(m.artistId, m.artistName)
+                        }
+                        val cArtistCount = custom.newMusicArtistCount.coerceAtLeast(0)
+                        val cChosen = if (cArtistMap.size <= cArtistCount) cArtistMap.keys.toList()
+                        else cArtistMap.keys.toList().shuffled(random).take(cArtistCount)
+                        val cHopCount = if (custom.similarArtistHopsEnabled && cChosen.isNotEmpty()) {
+                            ((cChosen.size * custom.similarArtistHopsPercent.coerceIn(0, 100)) / 100.0)
+                                .roundToInt().coerceIn(0, cChosen.size)
+                        } else 0
+                        val cHopIdx = if (cHopCount > 0) cChosen.indices.toList().shuffled(random).take(cHopCount).toSet() else emptySet()
+                        val cUsedNames = mutableSetOf<String>()
+                        val cNewMusicEff = cEff.copy(
+                            artistIHearTooMuchEnabled = custom.newMusicApplyArtistTooMuchPenalty,
+                            applyExcludedWords = custom.newMusicApplyExcludedWords
+                        )
+                        var cConsec429 = 0
+                        val cDiscoveryIds = mutableListOf<String>()
+                        for ((aIdx, aId) in cChosen.withIndex()) {
+                            val seedName = cArtistMap[aId] ?: "Unknown"
+                            var targetId = aId
+                            var targetName = seedName
+                            if (aIdx in cHopIdx) {
+                                val sim = runCatching { gateway.getSimilarArtists(aId, seedName) }.getOrDefault(emptyList())
+                                val cand = sim.shuffled(random).firstOrNull { (_, n) ->
+                                    val lower = n.lowercase().trim()
+                                    if (lower in cUsedNames || n.equals(seedName, ignoreCase = true)) return@firstOrNull false
+                                    val isBl = cNewMusicEff.artistBlacklistEnabled && (
+                                        cAutoBl.any { n.contains(it, ignoreCase = true) } ||
+                                            cNewMusicEff.manualArtistBlacklist.any { it.isNotBlank() && n.contains(it.trim(), ignoreCase = true) }
+                                        )
+                                    !isBl
+                                }
+                                if (cand != null) {
+                                    targetId = cand.first.orEmpty()
+                                    targetName = cand.second
+                                    log("  [$cName] Hop: $seedName → $targetName")
+                                }
+                            }
+                            cUsedNames += targetName.lowercase().trim()
+                            val songs = try {
+                                val f = gateway.getArtistTopTracks(targetId, targetName, custom.newMusicMarket)
+                                cConsec429 = 0
+                                f
+                            } catch (e: SpotifyApiException) {
+                                if (e.statusCode == 429 && ++cConsec429 >= MAX_CONSECUTIVE_429S) break
+                                emptyList()
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                            songs.forEach { radioTrackMetadataCache.putIfAbsent(it.id, it) }
+                            if (cNewMusicEff.filters.hasAnyActiveFilter && songs.isNotEmpty()) {
+                                enrichCacheForFilters(radioTrackMetadataCache, cNewMusicEff, songs.map { it.id })
+                            }
+                            val elig = mutableListOf<String>()
+                            for (rawT in songs) {
+                                val t = radioTrackMetadataCache[rawT.id] ?: rawT
+                                val eval = WeightCalculator.evaluate(t, cTopPos, tooMuchCounts, artistTooMuchCounts, cAutoBl, cNewMusicEff, userPlaylistTrackIds)
+                                if (eval.isBlacklisted) continue
+                                if (cNewMusicEff.applyExcludedWords && WeightCalculator.findMatchingExcludedWord(t.name, cNewMusicEff.excludedWords) != null) continue
+                                if (custom.newMusicApplyWeight && random.nextDouble() >= eval.inclusionProbability.toDouble()) continue
+                                elig += t.id
+                            }
+                            if (elig.isNotEmpty()) {
+                                val takeN = custom.newMusicSongsPerArtist.coerceAtLeast(1).coerceAtMost(elig.size)
+                                cDiscoveryIds.addAll(if (takeN >= elig.size) elig else elig.shuffled(random).take(takeN))
+                            }
+                        }
+                        if (cDiscoveryIds.isNotEmpty()) {
+                            log("  [$cName] Mixed in ${cDiscoveryIds.size} New Music track(s)")
+                            cFinal.addAll(cDiscoveryIds)
+                            if (custom.shuffleTracks) cFinal.shuffle(random)
+                        }
+                    }
+
+                    gateway.replaceManagedPlaylistTracks(customId, cFinal, guard)
+                    runCatching {
+                        gateway.updateManagedPlaylistDescription(customId, buildCustomSpotifyDescription(custom.description, customRunTs), guard)
+                    }.onFailure { err ->
+                        warnings += "Description update failed for $cName: ${err.message}"
+                    }
+                    if (settings.global.assignPlaylistCovers) {
+                        val cBytes = runCatching { customCoverProvider(custom.coverId) }.getOrNull()
+                        if (cBytes != null) {
+                            runCatching { gateway.uploadManagedPlaylistCover(customId, cBytes, guard) }
+                                .onFailure { err -> warnings += "Cover upload failed for $cName: ${err.message}" }
+                        }
+                    }
+                    customCounts[custom.id] = cFinal.size
+                    allSnapshots["CUSTOM_${custom.id}"] = buildSnapshot(
+                        role = ManagedPlaylistRole.MASTER,
+                        playlistId = customId,
+                        name = cName,
+                        description = custom.description,
+                        trackIds = cFinal,
+                        trackInfo = radioTrackMetadataCache,
+                        topPositions = cTopPos,
+                        tooMuchCounts = tooMuchCounts,
+                        artistTooMuchCounts = artistTooMuchCounts,
+                        autoBlacklisted = cAutoBl,
+                        effective = cEff,
+                        updatedAt = nowMs,
+                        rejectedTracks = cRejected,
+                        userPlaylistTrackIds = userPlaylistTrackIds,
+                        customPlaylistId = custom.id
+                    )
+                    log("Updated custom playlist $cName with ${cFinal.size} tracks")
+                }
+            }
+
             val masterSnapshot = buildSnapshot(
                 role = ManagedPlaylistRole.MASTER,
                 playlistId = masterId,
@@ -722,6 +1014,10 @@ class PlaylistProcessor(
                 userPlaylistTrackIds = userPlaylistTrackIds
             )
 
+            allSnapshots[ManagedPlaylistRole.MASTER.name] = masterSnapshot
+            allSnapshots[ManagedPlaylistRole.RADIO.name] = radioSnapshot
+            allSnapshots[ManagedPlaylistRole.TOO_MUCH.name] = tooMuchSnapshot
+
             val record = RunRecord(
                 id = UUID.randomUUID().toString(),
                 startedAtEpochMs = startedAt,
@@ -732,6 +1028,7 @@ class PlaylistProcessor(
                 radioCount = finalRadioTracks.size,
                 tooMuchCount = tooMuchRawIds.size,
                 blacklistedArtistCount = masterAutoBlacklist.size,
+                customPlaylistCounts = customCounts,
                 apiCalls = gateway.apiCallCount,
                 warnings = warnings
             )
@@ -748,11 +1045,7 @@ class PlaylistProcessor(
 
             ProcessingResult(
                 record = record,
-                snapshots = mapOf(
-                    ManagedPlaylistRole.MASTER.name to masterSnapshot,
-                    ManagedPlaylistRole.RADIO.name to radioSnapshot,
-                    ManagedPlaylistRole.TOO_MUCH.name to tooMuchSnapshot
-                ),
+                snapshots = allSnapshots,
                 userProfile = user,
                 logs = finalLogs
             )
@@ -908,7 +1201,8 @@ class PlaylistProcessor(
         updatedAt: Long,
         includeArtistFatigue: Boolean = false,
         rejectedTracks: List<RejectedTrackEntry> = emptyList(),
-        userPlaylistTrackIds: Set<String>? = null
+        userPlaylistTrackIds: Set<String>? = null,
+        customPlaylistId: String? = null
     ): PlaylistSnapshot {
         val occurrenceTotals = linkedMapOf<String, Int>()
         for (tid in trackIds) occurrenceTotals[tid] = (occurrenceTotals[tid] ?: 0) + 1
@@ -956,7 +1250,8 @@ class PlaylistProcessor(
             artistFatigue = fatigue,
             averageWeight = avgWeight,
             blacklistedCount = blacklisted,
-            description = description
+            description = description,
+            customPlaylistId = customPlaylistId
         )
     }
 
@@ -972,6 +1267,14 @@ class PlaylistProcessor(
             role: ManagedPlaylistRole,
             now: LocalDateTime = LocalDateTime.now()
         ): String = "${role.playlistDescription}. Last updated by PlaylistRX: ${now.format(DESCRIPTION_TIME_FORMAT)}"
+
+        fun buildCustomSpotifyDescription(
+            baseDescription: String,
+            now: LocalDateTime = LocalDateTime.now()
+        ): String {
+            val base = baseDescription.trim().ifBlank { "A custom shuffled playlist built by PlaylistRX" }
+            return "$base. Last updated by PlaylistRX: ${now.format(DESCRIPTION_TIME_FORMAT)}"
+        }
 
         private val SPOTIFY_AUTO_PLAYLIST_NAMES = setOf(
             "discover weekly",

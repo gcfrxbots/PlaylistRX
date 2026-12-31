@@ -216,6 +216,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     app.apiClient.uploadManagedPlaylistCover(id, bytes, guard)
                     applied++
                 }
+                for (custom in s.customPlaylists) {
+                    val name = custom.displayName()
+                    val id = app.apiClient.getOrCreateCustomManagedPlaylist(
+                        customId = custom.id,
+                        name = name,
+                        description = custom.description,
+                        guard = guard
+                    )
+                    val bytes = app.loadCustomCoverBytes(custom.coverId) ?: continue
+                    app.apiClient.uploadManagedPlaylistCover(id, bytes, guard)
+                    applied++
+                }
                 _bannerMessage.value = "Applied custom cover icons to $applied [RX] playlists!"
             } catch (e: Exception) {
                 _bannerMessage.value = "Cover upload failed: ${e.message}"

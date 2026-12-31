@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 16,
-  "versionName": "1.5.5",
+  "versionCode": 17,
+  "versionName": "1.6.0",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Stamped Master and Radio Spotify descriptions with Last updated by PlaylistRX timestamp, removed (ovr) from playlist Settings tab, and added Radio songs to shuffle into Master slider under Mix Radio Into Master.",
-  "sha256": "dffc8794c65f50f6fdf893f41d86738c5023505f91c446954b5d782bda671459",
-  "publishedAt": "2026-12-31T16:10:27Z"
+  "releaseNotes": "Added Custom [RX] Playlists with 12 handmade covers and New Music mode, Genre/Release Year/Intensity/BPM content filters (off by default, ReccoBeats powered), and Similar Artist Hops (Spotify + Deezer fallback).",
+  "sha256": "ca836d959742acbae0a45d541b663a634ae97b4f369eec6d2c8675de20b6c9b2",
+  "publishedAt": "2026-12-31T19:51:43Z"
 }

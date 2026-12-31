@@ -10,7 +10,11 @@ data class TrackMetadata(
     val artistId: String? = null,
     val albumName: String? = null,
     val albumArtUrl: String? = null,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val releaseYear: Int? = null,
+    val artistGenres: List<String> = emptyList(),
+    val intensityScore: Int? = null,
+    val bpm: Int? = null
 )
 
 @Serializable
@@ -79,7 +83,8 @@ data class PlaylistSnapshot(
     val artistFatigue: List<ArtistFatigueEntry> = emptyList(),
     val averageWeight: Float = 0f,
     val blacklistedCount: Int = 0,
-    val description: String = ""
+    val description: String = "",
+    val customPlaylistId: String? = null
 ) {
     val visibleRejectedTracks: List<RejectedTrackEntry>
         get() = rejectedTracks.filter { it.category != RejectionCategory.DEDUPLICATED }
@@ -96,6 +101,7 @@ data class RunRecord(
     val radioCount: Int = 0,
     val tooMuchCount: Int = 0,
     val blacklistedArtistCount: Int = 0,
+    val customPlaylistCounts: Map<String, Int> = emptyMap(),
     val apiCalls: Int = 0,
     val errorMessage: String? = null,
     val warnings: List<String> = emptyList()
@@ -127,4 +133,6 @@ data class AppCacheState(
     val lastSyncEpochMs: Long = 0L
 ) {
     fun snapshotFor(role: ManagedPlaylistRole): PlaylistSnapshot? = snapshots[role.name]
+
+    fun snapshotForCustom(customId: String): PlaylistSnapshot? = snapshots["CUSTOM_$customId"]
 }

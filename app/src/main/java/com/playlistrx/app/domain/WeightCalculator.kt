@@ -154,6 +154,54 @@ object WeightCalculator {
             }
         }
 
+        // 4. Content filters (Genre, Release Year, Intensity / BPM) — all OFF by default
+        val filters = settings.filters
+        if (filters.hasActiveGenreFilter && track.artistGenres.isNotEmpty()) {
+            val allowedClean = filters.allowedGenres.map { it.trim() }.filter { it.isNotEmpty() }
+            val matchedGenre = track.artistGenres.any { g ->
+                allowedClean.any { allowed -> g.contains(allowed, ignoreCase = true) }
+            }
+            if (!matchedGenre && filters.genreOutsidePenalty > 0f && modifier > 0f) {
+                val delta = -(filters.genreOutsidePenalty * modifier)
+                weight += delta
+                breakdown += WeightAdjustment(
+                    label = "Genre Filter",
+                    delta = roundTenth(delta),
+                    detail = "Genres (${track.artistGenres.take(3).joinToString()}) outside allowed list"
+                )
+            }
+        }
+        if (filters.hasActiveYearFilter && track.releaseYear != null) {
+            val tooOld = filters.minReleaseYear != null && track.releaseYear < filters.minReleaseYear
+            val tooNew = filters.maxReleaseYear != null && track.releaseYear > filters.maxReleaseYear
+            if ((tooOld || tooNew) && filters.yearOutsidePenalty > 0f && modifier > 0f) {
+                val delta = -(filters.yearOutsidePenalty * modifier)
+                weight += delta
+                breakdown += WeightAdjustment(
+                    label = "Release Year (${track.releaseYear})",
+                    delta = roundTenth(delta),
+                    detail = "Outside ${filters.minReleaseYear ?: "any"}–${filters.maxReleaseYear ?: "any"}"
+                )
+            }
+        }
+        if (filters.intensityFilterEnabled) {
+            val intensityOutside = track.intensityScore != null &&
+                (track.intensityScore < filters.minIntensity || track.intensityScore > filters.maxIntensity)
+            val bpmOutside = track.bpm != null && (
+                (filters.minBpm != null && track.bpm < filters.minBpm) ||
+                    (filters.maxBpm != null && track.bpm > filters.maxBpm)
+                )
+            if ((intensityOutside || bpmOutside) && filters.intensityOutsidePenalty > 0f && modifier > 0f) {
+                val delta = -(filters.intensityOutsidePenalty * modifier)
+                weight += delta
+                breakdown += WeightAdjustment(
+                    label = "Intensity / BPM",
+                    delta = roundTenth(delta),
+                    detail = "Intensity ${track.intensityScore ?: "?"}/100 · ${track.bpm ?: "?"} BPM"
+                )
+            }
+        }
+
         val clamped = weight.coerceIn(cfg.minWeight, MAX_WEIGHT)
         val finalWeight = roundTenth(clamped)
         val denominator = if (cfg.baseWeight > 0f) cfg.baseWeight.coerceAtMost(MAX_WEIGHT) else MAX_WEIGHT

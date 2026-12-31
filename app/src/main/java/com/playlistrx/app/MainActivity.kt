@@ -204,6 +204,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
 
     var currentTab by remember { mutableStateOf(MainTab.HOME) }
     var selectedPlaylistRole by remember { mutableStateOf<ManagedPlaylistRole?>(null) }
+    var selectedCustomPlaylistId by remember { mutableStateOf<String?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) } // 0=Global, 1=History & Logs, 2=App & Account
     var manualWizardOpen by remember { mutableStateOf(false) }
     val activityContext = LocalContext.current
@@ -222,8 +223,9 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
         )
     }
 
-    BackHandler(enabled = currentTab == MainTab.PLAYLISTS && selectedPlaylistRole != null) {
+    BackHandler(enabled = currentTab == MainTab.PLAYLISTS && (selectedPlaylistRole != null || selectedCustomPlaylistId != null)) {
         selectedPlaylistRole = null
+        selectedCustomPlaylistId = null
     }
 
     Scaffold(
@@ -239,6 +241,7 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                 onSelect = { tab ->
                     if (tab == MainTab.PLAYLISTS) {
                         selectedPlaylistRole = null
+                        selectedCustomPlaylistId = null
                     }
                     currentTab = tab
                 }
@@ -261,7 +264,13 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                         onRunNow = viewModel::runPrescriptionNow,
                         onSyncNow = viewModel::syncCurrentPlaylists,
                         onOpenPlaylist = { role ->
+                            selectedCustomPlaylistId = null
                             selectedPlaylistRole = role
+                            currentTab = MainTab.PLAYLISTS
+                        },
+                        onOpenCustomPlaylist = { customId ->
+                            selectedPlaylistRole = null
+                            selectedCustomPlaylistId = customId
                             currentTab = MainTab.PLAYLISTS
                         },
                         onOpenUpdates = {
@@ -273,7 +282,15 @@ private fun PlaylistRxRoot(viewModel: MainViewModel) {
                 MainTab.PLAYLISTS -> {
                     PlaylistsScreen(
                         selectedRole = selectedPlaylistRole,
-                        onSelectRole = { selectedPlaylistRole = it },
+                        onSelectRole = {
+                            selectedCustomPlaylistId = null
+                            selectedPlaylistRole = it
+                        },
+                        selectedCustomId = selectedCustomPlaylistId,
+                        onSelectCustomId = {
+                            selectedPlaylistRole = null
+                            selectedCustomPlaylistId = it
+                        },
                         settings = settings,
                         cache = cache,
                         availablePlaylists = availablePlaylists,

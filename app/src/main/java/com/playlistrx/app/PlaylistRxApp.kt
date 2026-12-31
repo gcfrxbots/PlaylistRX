@@ -50,7 +50,8 @@ class PlaylistRxApp : Application() {
         )
         processor = PlaylistProcessor(
             gateway = apiClient,
-            coverProvider = ::loadCoverBytes
+            coverProvider = ::loadCoverBytes,
+            customCoverProvider = ::loadCustomCoverBytes
         )
         updateManager = GitHubUpdateManager(this)
 
@@ -67,5 +68,9 @@ class PlaylistRxApp : Application() {
 
     fun loadCoverBytes(role: ManagedPlaylistRole): ByteArray? = runCatching {
         assets.open(role.coverAssetPath).use { it.readBytes() }
+    }.getOrNull()
+
+    fun loadCustomCoverBytes(coverId: String): ByteArray? = runCatching {
+        assets.open("covers/$coverId.jpg").use { it.readBytes() }
     }.getOrNull()
 }

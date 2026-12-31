@@ -77,6 +77,7 @@ import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
 import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
+import com.playlistrx.app.ui.components.TrackFiltersEditor
 import com.playlistrx.app.ui.components.UpdatesPanel
 import com.playlistrx.app.ui.components.formatTimestamp
 import com.playlistrx.app.ui.playlist.SourcePlaylistPickerDialog
@@ -506,6 +507,26 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        // Content Filters (Genre, Year, Intensity / BPM — OFF by default)
+                        item {
+                            RxCard {
+                                RxSectionHeader(
+                                    "Content Filters",
+                                    "Genre, release year & intensity / BPM (all off by default)"
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                TrackFiltersEditor(
+                                    filters = g.filters,
+                                    weightModifier = mod,
+                                    baseWeight = w.baseWeight,
+                                    minWeight = w.minWeight,
+                                    onChange = { next ->
+                                        onUpdateSettings { it.copy(global = it.global.copy(filters = next)) }
+                                    }
+                                )
                             }
                         }
 

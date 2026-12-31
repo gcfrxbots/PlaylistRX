@@ -59,6 +59,7 @@ import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.coverDrawableRes
+import com.playlistrx.app.ui.playlist.CustomPlaylistDirectoryEntry
 import com.playlistrx.app.ui.components.formatRelativeTime
 import com.playlistrx.app.ui.components.weightColors
 import com.playlistrx.app.ui.theme.RxBorder
@@ -89,6 +90,7 @@ fun HomeScreen(
     onRunNow: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenPlaylist: (ManagedPlaylistRole) -> Unit,
+    onOpenCustomPlaylist: (String) -> Unit = {},
     onOpenUpdates: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -390,9 +392,22 @@ fun HomeScreen(
                     role = role,
                     settings = settings,
                     snapshot = snapshot,
-                    showBottomDivider = idx < roles.lastIndex,
+                    showBottomDivider = idx < roles.lastIndex || settings.customPlaylists.isNotEmpty(),
                     onClick = { onOpenPlaylist(role) }
                 )
+            }
+
+            if (settings.customPlaylists.isNotEmpty()) {
+                items(settings.customPlaylists.size) { cIdx ->
+                    val custom = settings.customPlaylists[cIdx]
+                    CustomPlaylistDirectoryEntry(
+                        indexLabel = (roles.size + cIdx + 1).toString().padStart(2, '0'),
+                        custom = custom,
+                        snapshot = cache.snapshotForCustom(custom.id),
+                        showDivider = cIdx < settings.customPlaylists.lastIndex,
+                        onClick = { onOpenCustomPlaylist(custom.id) }
+                    )
+                }
             }
 
             item {

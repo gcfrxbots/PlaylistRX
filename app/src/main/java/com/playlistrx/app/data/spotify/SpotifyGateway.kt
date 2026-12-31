@@ -25,6 +25,21 @@ interface SpotifyGateway {
         guard: ManagedPlaylistGuard
     ): String
 
+    suspend fun getOrCreateCustomManagedPlaylist(
+        customId: String,
+        name: String,
+        description: String,
+        guard: ManagedPlaylistGuard
+    ): String = error("Custom managed playlists not implemented by this gateway")
+
+    suspend fun getArtistsGenres(artistIds: List<String>): Map<String, List<String>> = emptyMap()
+
+    /** Returns map of Spotify track ID -> Pair(intensityScore 0..100, bpm). */
+    suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> = emptyMap()
+
+    /** Returns list of similar artists as Pair(spotifyArtistIdOrNull, artistName). */
+    suspend fun getSimilarArtists(artistId: String, artistName: String): List<Pair<String?, String>> = emptyList()
+
     suspend fun getPlaylistTracks(playlistId: String): List<String>
     suspend fun getPlaylistTracks(playlistId: String, onBatch: (fetched: Int) -> Unit): List<String> =
         getPlaylistTracks(playlistId)

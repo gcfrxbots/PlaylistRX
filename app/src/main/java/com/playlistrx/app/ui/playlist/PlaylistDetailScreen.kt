@@ -87,8 +87,10 @@ import com.playlistrx.app.ui.components.RxEditableChipList
 import com.playlistrx.app.ui.components.RxScrollingPaperSheet
 import com.playlistrx.app.ui.components.RxSecondaryButton
 import com.playlistrx.app.ui.components.RxSectionHeader
+import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxSliderRow
 import com.playlistrx.app.ui.components.RxToggleRow
+import com.playlistrx.app.ui.components.TrackFiltersEditor
 import com.playlistrx.app.ui.components.WeightBadge
 import com.playlistrx.app.ui.components.coverDrawableRes
 import com.playlistrx.app.ui.components.formatRelativeTime
@@ -141,6 +143,8 @@ private data class SheetSelection(
 fun PlaylistsScreen(
     selectedRole: ManagedPlaylistRole?,
     onSelectRole: (ManagedPlaylistRole?) -> Unit,
+    selectedCustomId: String? = null,
+    onSelectCustomId: (String?) -> Unit = {},
     settings: AppSettings,
     cache: AppCacheState,
     availablePlaylists: List<PlaylistSummaryOption>,
@@ -149,11 +153,37 @@ fun PlaylistsScreen(
     onLoadPlaylists: () -> Unit,
     onRunNow: () -> Unit
 ) {
-    if (selectedRole == null) {
+    val selectedCustom = selectedCustomId?.let { cid ->
+        settings.customPlaylists.firstOrNull { it.id == cid }
+    }
+    if (selectedCustom != null) {
+        CustomPlaylistDetailView(
+            custom = selectedCustom,
+            settings = settings,
+            cache = cache,
+            availablePlaylists = availablePlaylists,
+            loadingPlaylists = loadingPlaylists,
+            onBack = { onSelectCustomId(null) },
+            onUpdateSettings = onUpdateSettings,
+            onLoadPlaylists = onLoadPlaylists,
+            onRunNow = onRunNow,
+            onDelete = {
+                onSelectCustomId(null)
+                onUpdateSettings { s ->
+                    s.copy(customPlaylists = s.customPlaylists.filterNot { it.id == selectedCustom.id })
+                }
+            }
+        )
+    } else if (selectedRole == null) {
         PlaylistsListView(
             settings = settings,
             cache = cache,
-            onOpenPlaylist = { role -> onSelectRole(role) }
+            onOpenPlaylist = { role -> onSelectRole(role) },
+            onOpenCustom = { id -> onSelectCustomId(id) },
+            onCreateCustom = { newCustom ->
+                onUpdateSettings { s -> s.copy(customPlaylists = s.customPlaylists + newCustom) }
+                onSelectCustomId(newCustom.id)
+            }
         )
     } else {
         PlaylistDetailView(
@@ -174,8 +204,11 @@ fun PlaylistsScreen(
 private fun PlaylistsListView(
     settings: AppSettings,
     cache: AppCacheState,
-    onOpenPlaylist: (ManagedPlaylistRole) -> Unit
+    onOpenPlaylist: (ManagedPlaylistRole) -> Unit,
+    onOpenCustom: (String) -> Unit,
+    onCreateCustom: (com.playlistrx.app.domain.CustomPlaylistConfig) -> Unit
 ) {
+    var showCreateDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val roles = remember {
         listOf(
@@ -184,6 +217,7 @@ private fun PlaylistsListView(
             ManagedPlaylistRole.TOO_MUCH
         )
     }
+    val totalCount = roles.size + settings.customPlaylists.size
 
     RxScrollingPaperSheet(listState = listState) {
         LazyColumn(
@@ -201,7 +235,7 @@ private fun PlaylistsListView(
                 PaperLetterhead(
                     title = "Playlists",
                     subtitle = "Tap a playlist to view songs & settings",
-                    stampCode = "${roles.size} LISTS",
+                    stampCode = "$totalCount LISTS",
                     showMonogram = false
                 )
                 Spacer(Modifier.height(4.dp))
@@ -214,18 +248,58 @@ private fun PlaylistsListView(
                     role = role,
                     settings = settings,
                     snapshot = cache.snapshotFor(role),
-                    showDivider = idx < roles.lastIndex,
+                    showDivider = idx < roles.lastIndex || settings.customPlaylists.isNotEmpty(),
                     onClick = { onOpenPlaylist(role) }
                 )
             }
 
+            if (settings.customPlaylists.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "CUSTOM [RX] PLAYLISTS",
+                        fontFamily = RxMonoFont,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = RxRedBright
+                    )
+                }
+                items(settings.customPlaylists.size, key = { idx -> "custom_${settings.customPlaylists[idx].id}" }) { idx ->
+                    val custom = settings.customPlaylists[idx]
+                    CustomPlaylistDirectoryEntry(
+                        indexLabel = (roles.size + idx + 1).toString().padStart(2, '0'),
+                        custom = custom,
+                        snapshot = cache.snapshotForCustom(custom.id),
+                        showDivider = idx < settings.customPlaylists.lastIndex,
+                        onClick = { onOpenCustom(custom.id) }
+                    )
+                }
+            }
+
             item {
+                Spacer(Modifier.height(8.dp))
+                RxPrimaryButton(
+                    text = "+ Create New [RX] Playlist",
+                    onClick = { showCreateDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 PaperSignatureFooter(
                     label = "MANAGED [RX] PLAYLISTS",
                     formCode = "FORM PRX-02"
                 )
             }
         }
+    }
+
+    if (showCreateDialog) {
+        CreateCustomPlaylistDialog(
+            onDismiss = { showCreateDialog = false },
+            onCreate = { created ->
+                showCreateDialog = false
+                onCreateCustom(created)
+            }
+        )
     }
 }
 
@@ -1079,6 +1153,27 @@ private fun PlaylistDetailView(
                                             onUpdateSettings { it.copy(radio = it.radio.copy(applyExcludedWords = c)) }
                                         }
                                     )
+                                    RxDivider()
+                                    RxToggleRow(
+                                        title = "Similar Artist Hops",
+                                        subtitle = "Swap a % of seed artists for similar artists (uses Spotify or Deezer, e.g. Black Sabbath → Metallica).",
+                                        checked = settings.radio.similarArtistHopsEnabled,
+                                        onCheckedChange = { c ->
+                                            onUpdateSettings { it.copy(radio = it.radio.copy(similarArtistHopsEnabled = c)) }
+                                        }
+                                    )
+                                    AnimatedVisibility(visible = settings.radio.similarArtistHopsEnabled) {
+                                        RxSliderRow(
+                                            title = "Similar Artist Hop %",
+                                            valueText = "${settings.radio.similarArtistHopsPercent}%",
+                                            value = settings.radio.similarArtistHopsPercent.toFloat(),
+                                            valueRange = 0f..100f,
+                                            subtitle = "${settings.radio.similarArtistHopsPercent}% hopped to similar artists · ${100 - settings.radio.similarArtistHopsPercent}% directly from your sources.",
+                                            onValueChange = { v ->
+                                                onUpdateSettings { it.copy(radio = it.radio.copy(similarArtistHopsPercent = v.roundToInt())) }
+                                            }
+                                        )
+                                    }
                                     Spacer(Modifier.height(6.dp))
                                     OutlinedTextField(
                                         value = settings.radio.artistTopTracksMarket,
@@ -1540,6 +1635,29 @@ private fun PlaylistDetailView(
                                 )
                             }
 
+                            // 11. Content Filters Override (Genre, Release Year, Intensity / BPM)
+                            RxDivider()
+                            OverrideToggleHeader(
+                                label = "Content Filters (Genre, Year, Intensity)",
+                                inheritedSummary = if (settings.global.filters.hasAnyActiveFilter) "Global active" else "Off",
+                                isOverridden = overrides.filtersOverride != null,
+                                onToggleOverride = { on ->
+                                    saveOverrides(overrides.copy(filtersOverride = if (on) settings.global.filters else null))
+                                }
+                            )
+                            overrides.filtersOverride?.let { f ->
+                                Spacer(Modifier.height(6.dp))
+                                val effMod = overrides.weightModifierOverride ?: settings.global.weightModifier
+                                val effW = overrides.weightingOverride ?: settings.global.weighting
+                                TrackFiltersEditor(
+                                    filters = f,
+                                    weightModifier = effMod,
+                                    baseWeight = effW.baseWeight,
+                                    minWeight = effW.minWeight,
+                                    onChange = { next -> saveOverrides(overrides.copy(filtersOverride = next)) }
+                                )
+                            }
+
                             if (overrideCount > 0) {
                                 RxDivider()
                                 RxSecondaryButton(
@@ -1787,6 +1905,21 @@ private fun WeightBreakdownSheet(item: SheetSelection) {
         Spacer(Modifier.height(8.dp))
         Text(text = item.track.name, style = MaterialTheme.typography.titleLarge)
         Text(text = item.track.artistName, style = MaterialTheme.typography.bodyMedium)
+        val extraMeta = buildList {
+            item.track.releaseYear?.let { add("$it") }
+            item.track.intensityScore?.let { add("Intensity $it/100") }
+            item.track.bpm?.let { add("$it BPM") }
+            if (item.track.artistGenres.isNotEmpty()) add(item.track.artistGenres.take(3).joinToString(", "))
+        }
+        if (extraMeta.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = extraMeta.joinToString(" · "),
+                fontFamily = RxMonoFont,
+                fontSize = 10.sp,
+                color = RxTextSecondary
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         if (!item.rejectionReason.isNullOrBlank()) {
