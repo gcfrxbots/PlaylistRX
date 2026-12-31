@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 14,
-  "versionName": "1.5.3",
+  "versionCode": 15,
+  "versionName": "1.5.4",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Reworded Weight Penalty Multiplier and Customize All Weights and Thresholds, removed the Weight Preview widget, and added live dynamic chance subtexts across Global and per-playlist weight settings.",
-  "sha256": "c6d33b276397a9799c566dd5d7ff1a243eb5d27ce0ec2fa5b4c108cf8c1c6402",
-  "publishedAt": "2026-12-31T15:47:53Z"
+  "releaseNotes": "Updated all Songs I Hear Too Much and Top 50/100/200 penalty subtexts to show the live chance to be filtered out each run across Global and per-playlist settings.",
+  "sha256": "34d3304fa5226c613bc08d94f8090cc567807c2961f6ed0858649c228f879b76",
+  "publishedAt": "2026-12-31T15:58:38Z"
 }

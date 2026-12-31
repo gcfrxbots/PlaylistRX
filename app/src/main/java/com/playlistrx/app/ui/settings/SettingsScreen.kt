@@ -468,13 +468,13 @@ fun SettingsScreen(
                                         RxDivider()
                                         RxSliderRow("In \"Songs I Hear Too Much\" Once (1×)", "-${WeightCalculator.trimNum(w.tooMuchOncePenalty)}", w.tooMuchOncePenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchOncePenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${shuffleInPct(w.tooMuchOncePenalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" once has a ${filteredOutPct(w.tooMuchOncePenalty)}% chance to be filtered out each run")
                                         RxSliderRow("In \"Songs I Hear Too Much\" Twice (2×)", "-${WeightCalculator.trimNum(w.tooMuchTwicePenalty)}", w.tooMuchTwicePenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchTwicePenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${shuffleInPct(w.tooMuchTwicePenalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" twice has a ${filteredOutPct(w.tooMuchTwicePenalty)}% chance to be filtered out each run")
                                         RxSliderRow("In \"Songs I Hear Too Much\" 3+ Times", "-${WeightCalculator.trimNum(w.tooMuchThreePlusPenalty)}", w.tooMuchThreePlusPenalty, 0f..10f, { v ->
                                             updateW { it.copy(tooMuchThreePlusPenalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${shuffleInPct(w.tooMuchThreePlusPenalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "A song added to \"Songs I Hear Too Much\" 3 or more times has a ${filteredOutPct(w.tooMuchThreePlusPenalty)}% chance to be filtered out each run")
                                         RxSliderRow("Artist I Hear Too Much 3x", "-${WeightCalculator.trimNum(w.artistTooMuchTier1Penalty)}", w.artistTooMuchTier1Penalty, 0f..10f, { v ->
                                             updateW { it.copy(artistTooMuchTier1Penalty = WeightCalculator.roundTenth(v)) }
                                         }, subtitle = "All songs by an artist with 3 or more songs in \"Songs I Hear Too Much\" have a ${filteredOutPct(w.artistTooMuchTier1Penalty)}% chance to be filtered out")
@@ -487,13 +487,13 @@ fun SettingsScreen(
                                         RxDivider()
                                         RxSliderRow("Top 50 songs penalty", "-${WeightCalculator.trimNum(w.topTier1Penalty)}", w.topTier1Penalty, 0f..10f, { v ->
                                             updateW { it.copy(topTier1Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "Your top 50 most listened to songs have a ${shuffleInPct(w.topTier1Penalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "Your top 50 most listened to songs have a ${filteredOutPct(w.topTier1Penalty)}% chance to be filtered out each run")
                                         RxSliderRow("Top 100 songs penalty", "-${WeightCalculator.trimNum(w.topTier2Penalty)}", w.topTier2Penalty, 0f..10f, { v ->
                                             updateW { it.copy(topTier2Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "Your top 100 most listened to songs have a ${shuffleInPct(w.topTier2Penalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "Your top 100 most listened to songs have a ${filteredOutPct(w.topTier2Penalty)}% chance to be filtered out each run")
                                         RxSliderRow("Top 200 songs penalty", "-${WeightCalculator.trimNum(w.topTier3Penalty)}", w.topTier3Penalty, 0f..10f, { v ->
                                             updateW { it.copy(topTier3Penalty = WeightCalculator.roundTenth(v)) }
-                                        }, subtitle = "Your top 200 most listened to songs have a ${shuffleInPct(w.topTier3Penalty)}% chance to be shuffled in each run")
+                                        }, subtitle = "Your top 200 most listened to songs have a ${filteredOutPct(w.topTier3Penalty)}% chance to be filtered out each run")
                                         Spacer(Modifier.height(6.dp))
                                         RxSecondaryButton(
                                             text = "Reset Weights to Defaults",
