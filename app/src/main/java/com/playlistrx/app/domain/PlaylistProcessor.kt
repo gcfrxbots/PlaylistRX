@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import kotlin.random.Random
 
@@ -602,10 +603,20 @@ class PlaylistProcessor(
 
             val finalMasterTracks = truncatedMaster.toMutableList()
             if (settings.master.includeRadioInMaster && finalRadioTracks.isNotEmpty()) {
-                log("Mixing ${finalRadioTracks.size} Radio tracks into $masterName")
-                finalMasterTracks.addAll(finalRadioTracks)
-                if (settings.master.shuffleMaster) {
-                    finalMasterTracks.shuffle(random)
+                val mixCap = settings.master.radioSongsToMixIntoMaster
+                val radioToMix = when {
+                    mixCap == null || mixCap >= finalRadioTracks.size -> finalRadioTracks
+                    mixCap <= 0 -> emptyList()
+                    else -> finalRadioTracks.shuffled(random).take(mixCap)
+                }
+                if (radioToMix.isEmpty()) {
+                    log("Radio mix cap is 0 — skipping Radio tracks in $masterName")
+                } else {
+                    log("Mixing ${radioToMix.size} of ${finalRadioTracks.size} Radio tracks into $masterName")
+                    finalMasterTracks.addAll(radioToMix)
+                    if (settings.master.shuffleMaster) {
+                        finalMasterTracks.shuffle(random)
+                    }
                 }
             }
 
@@ -615,6 +626,22 @@ class PlaylistProcessor(
                 emit("Updating Master", "Saved $written/$total tracks to $masterName", frac)
             }
             log("Updated $masterName with ${finalMasterTracks.size} tracks · API calls: ${gateway.apiCallCount}")
+
+            // 3b. Stamp Master & Radio descriptions with last updated time (never modifies Songs I Hear Too Much)
+            val runTimestamp = LocalDateTime.now()
+            listOf(
+                ManagedPlaylistRole.MASTER to masterId,
+                ManagedPlaylistRole.RADIO to radioId
+            ).forEach { (role, pid) ->
+                val desc = buildSpotifyDescription(role, runTimestamp)
+                try {
+                    gateway.updateManagedPlaylistDescription(pid, desc, guard)
+                    log("Updated Spotify description for ${settings.global.playlistNameFor(role)}")
+                } catch (e: Exception) {
+                    warnings += "Description update failed for ${role.shortTitle}: ${e.message}"
+                    log("Warning: description update failed for ${role.shortTitle}: ${e.message}")
+                }
+            }
 
             // 4. Upload custom playlist cover art if enabled
             if (settings.global.assignPlaylistCovers) {
@@ -937,6 +964,14 @@ class PlaylistProcessor(
         private const val MAX_LOG_LINES = 600
         private const val MAX_CONSECUTIVE_429S = 3
         private val LOG_TIME_FORMAT = DateTimeFormatter.ofPattern("MM/dd h:mm:ss a")
+
+        private val DESCRIPTION_TIME_FORMAT: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("h:mm a, M.d.yy", Locale.US)
+
+        fun buildSpotifyDescription(
+            role: ManagedPlaylistRole,
+            now: LocalDateTime = LocalDateTime.now()
+        ): String = "${role.playlistDescription}. Last updated by PlaylistRX: ${now.format(DESCRIPTION_TIME_FORMAT)}"
 
         private val SPOTIFY_AUTO_PLAYLIST_NAMES = setOf(
             "discover weekly",

@@ -597,6 +597,19 @@ class SpotifyApiClient(
         }
     }
 
+    override suspend fun updateManagedPlaylistDescription(
+        playlistId: String,
+        description: String,
+        guard: ManagedPlaylistGuard
+    ) {
+        // Strict invariant: throws SecurityException for non-managed playlists or Songs I Hear Too Much
+        guard.requireTrackWriteAllowed(playlistId)
+        val body = buildJsonObject {
+            put("description", JsonPrimitive(description.take(300)))
+        }.toString()
+        executeJson("PUT", "$baseUrl/playlists/${encode(playlistId)}", body)
+    }
+
     override suspend fun uploadManagedPlaylistCover(
         playlistId: String,
         jpegBytes: ByteArray,

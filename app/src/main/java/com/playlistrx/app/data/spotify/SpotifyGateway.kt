@@ -54,5 +54,11 @@ interface SpotifyGateway {
         onBatch(trackIds.size, trackIds.size)
     }
 
+    suspend fun updateManagedPlaylistDescription(
+        playlistId: String,
+        description: String,
+        guard: ManagedPlaylistGuard
+    ) {}
+
     suspend fun uploadManagedPlaylistCover(playlistId: String, jpegBytes: ByteArray, guard: ManagedPlaylistGuard)
 }

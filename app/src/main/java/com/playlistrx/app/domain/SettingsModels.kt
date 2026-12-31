@@ -134,6 +134,7 @@ data class PlaylistOverrideConfig(
 data class MasterPlaylistSettings(
     val masterSongsLimit: Int = 700,
     val includeRadioInMaster: Boolean = true,
+    val radioSongsToMixIntoMaster: Int? = null,
     val shuffleMaster: Boolean = true,
     val applyExcludedWords: Boolean = false,
     val playlistsToIncludeOverride: List<String>? = null,

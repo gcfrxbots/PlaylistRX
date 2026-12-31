@@ -2,6 +2,7 @@ package com.playlistrx.app.ui.playlist
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -591,7 +592,7 @@ private fun PlaylistDetailView(
                         .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
                         .padding(3.dp)
                 ) {
-                    val settingsLabel = if (overrideCount > 0) "Settings ($overrideCount ovr)" else "Settings"
+                    val settingsLabel = "Settings"
                     listOf("Songs (${tracks.size})", settingsLabel).forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Box(
@@ -953,6 +954,27 @@ private fun PlaylistDetailView(
                                             onUpdateSettings { it.copy(master = it.master.copy(includeRadioInMaster = c)) }
                                         }
                                     )
+                                    AnimatedVisibility(visible = settings.master.includeRadioInMaster) {
+                                        val estRadioSongs = (settings.radio.numberOfRadioArtists * settings.radio.radioArtistSongs).coerceAtLeast(1)
+                                        val mixCount = (settings.master.radioSongsToMixIntoMaster ?: estRadioSongs).coerceIn(0, estRadioSongs)
+                                        RxSliderRow(
+                                            title = "Radio songs to shuffle into Master",
+                                            valueText = if (mixCount >= estRadioSongs) "All ($estRadioSongs)" else "$mixCount",
+                                            value = mixCount.toFloat(),
+                                            valueRange = 0f..estRadioSongs.toFloat(),
+                                            subtitle = "Randomly picks up to $mixCount of the ~$estRadioSongs estimated Radio songs to shuffle into Master.",
+                                            onValueChange = { v ->
+                                                val picked = v.roundToInt().coerceIn(0, estRadioSongs)
+                                                onUpdateSettings {
+                                                    it.copy(
+                                                        master = it.master.copy(
+                                                            radioSongsToMixIntoMaster = if (picked >= estRadioSongs) null else picked
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        )
+                                    }
                                     RxToggleRow(
                                         title = "Shuffle Final Order",
                                         subtitle = "Randomizes the playlist order before saving to Spotify.",
