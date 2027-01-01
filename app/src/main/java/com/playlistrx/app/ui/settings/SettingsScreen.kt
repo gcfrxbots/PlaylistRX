@@ -69,6 +69,7 @@ import com.playlistrx.app.ui.components.PaperStamp
 import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RunHistoryLedgerRow
 import com.playlistrx.app.ui.components.RxBadgeTag
+import com.playlistrx.app.ui.components.RxBufferedTextField
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
@@ -1080,23 +1081,11 @@ private fun BackgroundReliabilitySection() {
 
 @Composable
 private fun RxTextField(label: String, value: String, onValueChange: (String) -> Unit) {
-    OutlinedTextField(
+    RxBufferedTextField(
+        label = label,
         value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, fontSize = 12.sp) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = RxBorderStrong,
-            unfocusedBorderColor = RxBorder,
-            focusedTextColor = RxInk,
-            unfocusedTextColor = RxInk,
-            cursorColor = RxRed,
-            focusedContainerColor = RxCanvas,
-            unfocusedContainerColor = RxCanvas,
-            focusedLabelColor = RxRedBright,
-            unfocusedLabelColor = RxTextMuted
-        )
+        onValueCommit = onValueChange,
+        stateKey = label,
+        singleLine = true
     )
 }

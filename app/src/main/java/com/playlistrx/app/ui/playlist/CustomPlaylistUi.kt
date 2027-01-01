@@ -80,9 +80,9 @@ import com.playlistrx.app.ui.components.OverrideToggleHeader
 import com.playlistrx.app.ui.components.PaperContentEndPadding
 import com.playlistrx.app.ui.components.PaperContentStartPadding
 import com.playlistrx.app.ui.components.PaperSignatureFooter
-import com.playlistrx.app.ui.components.PaperStamp
 import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RxBadgeTag
+import com.playlistrx.app.ui.components.RxBufferedTextField
 import com.playlistrx.app.ui.components.RxCard
 import com.playlistrx.app.ui.components.RxDivider
 import com.playlistrx.app.ui.components.RxEditableChipList
@@ -130,8 +130,6 @@ fun CustomPlaylistDirectoryEntry(
     val rejectedCount = snapshot?.visibleRejectedTracks?.size ?: 0
     val avgWeight = snapshot?.averageWeight ?: 0f
     val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
-    val overridesCount = custom.overrides.activeOverrideCount +
-        if (custom.playlistsToIncludeOverride != null) 1 else 0
     val summary = buildString {
         append("${custom.songsLimit} cap")
         if (custom.newMusicEnabled) append(" · + New Music")
@@ -201,15 +199,6 @@ fun CustomPlaylistDirectoryEntry(
                     }
                     if (rejectedCount > 0) {
                         RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
-                    }
-                    if (overridesCount > 0) {
-                        PaperStamp(
-                            text = "$overridesCount OVR",
-                            color = RxRedBright,
-                            bgColor = RxRedWash.copy(alpha = 0.7f),
-                            rotationDeg = -2.5f,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        )
                     }
                 }
 
@@ -584,8 +573,11 @@ fun CreateCustomPlaylistDialog(
                             unfocusedBorderColor = RxBorder,
                             focusedTextColor = RxInk,
                             unfocusedTextColor = RxInk,
+                            cursorColor = RxRed,
                             focusedContainerColor = RxSurface,
-                            unfocusedContainerColor = RxSurface
+                            unfocusedContainerColor = RxSurface,
+                            focusedLabelColor = RxRedBright,
+                            unfocusedLabelColor = RxTextMuted
                         )
                     )
 
@@ -601,8 +593,11 @@ fun CreateCustomPlaylistDialog(
                             unfocusedBorderColor = RxBorder,
                             focusedTextColor = RxInk,
                             unfocusedTextColor = RxInk,
+                            cursorColor = RxRed,
                             focusedContainerColor = RxSurface,
-                            unfocusedContainerColor = RxSurface
+                            unfocusedContainerColor = RxSurface,
+                            focusedLabelColor = RxRedBright,
+                            unfocusedLabelColor = RxTextMuted
                         )
                     )
 
@@ -901,22 +896,21 @@ fun CustomPlaylistDetailView(
                         RxCard(accentBorder = true) {
                             RxSectionHeader("Custom Playlist Settings", custom.displayName())
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
+                            RxBufferedTextField(
+                                label = "Playlist Name ([RX] prefix auto-applied)",
                                 value = custom.name,
-                                onValueChange = { v -> updateCustom { it.copy(name = v) } },
-                                label = { Text("Playlist Name ([RX] prefix auto-applied)", fontSize = 12.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(6.dp)
+                                onValueCommit = { v -> updateCustom { it.copy(name = v) } },
+                                stateKey = "name_${custom.id}",
+                                singleLine = true
                             )
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
+                            RxBufferedTextField(
+                                label = "Spotify Description",
                                 value = custom.description,
-                                onValueChange = { v -> updateCustom { it.copy(description = v) } },
-                                label = { Text("Spotify Description", fontSize = 12.sp) },
-                                maxLines = 2,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(6.dp)
+                                onValueCommit = { v -> updateCustom { it.copy(description = v) } },
+                                stateKey = "desc_${custom.id}",
+                                singleLine = false,
+                                maxLines = 3
                             )
                             Spacer(Modifier.height(10.dp))
                             Text("Cover Art (${CustomCoverPreset.entries.size} designs)", style = MaterialTheme.typography.titleSmall)

@@ -496,12 +496,6 @@ private fun PlaylistRuledEntry(
 ) {
     val playlistName = settings.global.playlistNameFor(role)
     val effective = settings.resolveFor(role)
-    val overridesCount = when (role) {
-        ManagedPlaylistRole.MASTER -> settings.master.overrides.activeOverrideCount +
-            if (settings.master.playlistsToIncludeOverride != null) 1 else 0
-        ManagedPlaylistRole.RADIO -> settings.radio.overrides.activeOverrideCount
-        ManagedPlaylistRole.TOO_MUCH -> settings.tooMuch.overrides.activeOverrideCount
-    }
 
     val summaryLine = when (role) {
         ManagedPlaylistRole.MASTER -> buildString {
@@ -568,26 +562,12 @@ private fun PlaylistRuledEntry(
             Spacer(Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = playlistName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (overridesCount > 0) {
-                        PaperStamp(
-                            text = "$overridesCount OVR",
-                            color = RxRedBright,
-                            bgColor = RxRedWash.copy(alpha = 0.7f),
-                            rotationDeg = -2.5f
-                        )
-                    }
-                }
+                Text(
+                    text = playlistName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = summaryLine,

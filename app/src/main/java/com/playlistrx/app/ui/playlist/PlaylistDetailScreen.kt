@@ -319,12 +319,6 @@ private fun PlaylistDirectoryEntry(
 ) {
     val playlistName = settings.global.playlistNameFor(role)
     val effective = settings.resolveFor(role)
-    val overridesCount = when (role) {
-        ManagedPlaylistRole.MASTER -> settings.master.overrides.activeOverrideCount +
-            if (settings.master.playlistsToIncludeOverride != null) 1 else 0
-        ManagedPlaylistRole.RADIO -> settings.radio.overrides.activeOverrideCount
-        ManagedPlaylistRole.TOO_MUCH -> settings.tooMuch.overrides.activeOverrideCount
-    }
 
     val summaryLine = when (role) {
         ManagedPlaylistRole.MASTER -> buildString {
@@ -411,19 +405,12 @@ private fun PlaylistDirectoryEntry(
                     if (rejectedCount > 0) {
                         RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
                     }
-                    when {
-                        role == ManagedPlaylistRole.TOO_MUCH -> PaperStamp(
+                    if (role == ManagedPlaylistRole.TOO_MUCH) {
+                        PaperStamp(
                             text = "READ-ONLY",
                             color = WeightModerate,
                             bgColor = WeightModerateWash.copy(alpha = 0.72f),
                             rotationDeg = -2f,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        )
-                        overridesCount > 0 -> PaperStamp(
-                            text = "$overridesCount OVR",
-                            color = RxRedBright,
-                            bgColor = RxRedWash.copy(alpha = 0.7f),
-                            rotationDeg = -2.5f,
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }

@@ -36,20 +36,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +93,7 @@ import com.playlistrx.app.ui.theme.WeightZeroWash
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 fun ManagedPlaylistRole.coverDrawableRes(): Int = when (this) {
     ManagedPlaylistRole.MASTER -> R.drawable.cover_master
@@ -621,4 +628,91 @@ fun RunHistoryLedgerRow(record: RunRecord, showDivider: Boolean) {
             PaperTearDivider(compact = true)
         }
     }
+}
+
+/**
+ * Buffered text field that keeps a local synchronous TextFieldValue so async DataStore
+ * updates never overwrite in-progress typing or jump the cursor. Commits on a short
+ * debounce, immediately on focus loss, and on dispose.
+ */
+@Composable
+fun RxBufferedTextField(
+    label: String,
+    value: String,
+    onValueCommit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    stateKey: Any = Unit,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 3,
+    containerColor: Color = RxCanvas
+) {
+    var fieldValue by remember(stateKey) {
+        mutableStateOf(TextFieldValue(value, TextRange(value.length)))
+    }
+    var isFocused by remember(stateKey) { mutableStateOf(false) }
+    var lastCommitted by remember(stateKey) { mutableStateOf(value) }
+    val latestCommit by rememberUpdatedState(onValueCommit)
+    val latestText by rememberUpdatedState(fieldValue.text)
+
+    // Sync external value updates only when not actively editing
+    LaunchedEffect(value, isFocused) {
+        if (!isFocused && value != fieldValue.text) {
+            fieldValue = TextFieldValue(value, TextRange(value.length))
+            lastCommitted = value
+        }
+    }
+
+    // Debounced commit while typing so persistence happens cleanly without fighting the cursor
+    LaunchedEffect(fieldValue.text) {
+        val pending = fieldValue.text
+        if (pending != lastCommitted) {
+            delay(300L)
+            if (pending != lastCommitted) {
+                lastCommitted = pending
+                latestCommit(pending)
+            }
+        }
+    }
+
+    // Flush any uncommitted edits when leaving this screen/composable
+    DisposableEffect(stateKey) {
+        onDispose {
+            if (latestText != lastCommitted) {
+                lastCommitted = latestText
+                latestCommit(latestText)
+            }
+        }
+    }
+
+    OutlinedTextField(
+        value = fieldValue,
+        onValueChange = { next -> fieldValue = next },
+        label = { Text(label, fontSize = 12.sp) },
+        placeholder = placeholder?.let { hint -> { Text(hint, fontSize = 12.sp) } },
+        singleLine = singleLine,
+        maxLines = maxLines,
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                val wasFocused = isFocused
+                isFocused = focusState.isFocused
+                if (wasFocused && !focusState.isFocused && fieldValue.text != lastCommitted) {
+                    lastCommitted = fieldValue.text
+                    latestCommit(fieldValue.text)
+                }
+            },
+        shape = RoundedCornerShape(6.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = RxBorderStrong,
+            unfocusedBorderColor = RxBorder,
+            focusedTextColor = RxInk,
+            unfocusedTextColor = RxInk,
+            cursorColor = RxRed,
+            focusedContainerColor = containerColor,
+            unfocusedContainerColor = containerColor,
+            focusedLabelColor = RxRedBright,
+            unfocusedLabelColor = RxTextMuted
+        )
+    )
 }

@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 21,
-  "versionName": "1.6.4",
+  "versionCode": 22,
+  "versionName": "1.6.5",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Dynamic custom playlist names on uploaded Spotify cover art, songs/avg weight/rejected/override stickers on custom playlist cards, and a 5-run Recent Runs ledger on the Home screen.",
-  "sha256": "93d77392e49f05aeb5eb5b252cdafaba0fb7a754eac6adbf5062ae77ae2e954f",
-  "publishedAt": "2027-01-01T16:12:00Z"
+  "releaseNotes": "Removed all OVR stickers from playlist cards and fixed cursor jumping in playlist name and description text inputs.",
+  "sha256": "a0501f4fcc806a3aa7aef87db7af1862fefb77368c52f68ef5f19e5944ccc09d",
+  "publishedAt": "2027-01-01T16:21:00Z"
 }
