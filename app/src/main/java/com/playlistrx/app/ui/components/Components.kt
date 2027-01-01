@@ -110,7 +110,15 @@ enum class CustomCoverPreset(
     CUSTOM_09("custom_09", "Keys", "covers/custom_09.jpg", R.drawable.cover_custom_09),
     CUSTOM_10("custom_10", "Rhythm", "covers/custom_10.jpg", R.drawable.cover_custom_10),
     CUSTOM_11("custom_11", "Compact", "covers/custom_11.jpg", R.drawable.cover_custom_11),
-    CUSTOM_12("custom_12", "Energy", "covers/custom_12.jpg", R.drawable.cover_custom_12);
+    CUSTOM_12("custom_12", "Energy", "covers/custom_12.jpg", R.drawable.cover_custom_12),
+    PRESET_CHILL("preset_chill", "Chill", "covers/preset_chill.jpg", R.drawable.cover_preset_chill),
+    PRESET_WORKOUT("preset_workout", "Workout", "covers/preset_workout.jpg", R.drawable.cover_preset_workout),
+    PRESET_OLD_SCHOOL("preset_old_school", "Old School", "covers/preset_old_school.jpg", R.drawable.cover_preset_old_school),
+    PRESET_FOCUS("preset_focus", "Focus", "covers/preset_focus.jpg", R.drawable.cover_preset_focus),
+    PRESET_ROAD_TRIP("preset_road_trip", "Road Trip", "covers/preset_road_trip.jpg", R.drawable.cover_preset_road_trip),
+    PRESET_LATE_NIGHT("preset_late_night", "Late Night", "covers/preset_late_night.jpg", R.drawable.cover_preset_late_night),
+    PRESET_DISCOVERY("preset_discovery", "Discovery", "covers/preset_discovery.jpg", R.drawable.cover_preset_discovery),
+    PRESET_MODERN("preset_modern", "Modern Mix", "covers/preset_modern.jpg", R.drawable.cover_preset_modern);
 
     companion object {
         fun forId(coverId: String): CustomCoverPreset =

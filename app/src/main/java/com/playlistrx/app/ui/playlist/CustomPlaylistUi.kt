@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -58,6 +60,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.playlistrx.app.domain.AppCacheState
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.CustomPlaylistConfig
+import com.playlistrx.app.domain.CustomPlaylistPreset
+import com.playlistrx.app.domain.CustomPlaylistPresets
 import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.GlobalSettings
 import com.playlistrx.app.domain.PlaylistOverrideConfig
@@ -233,12 +237,17 @@ fun CreateCustomPlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (CustomPlaylistConfig) -> Unit
 ) {
+    var selectedPreset by remember { mutableStateOf<CustomPlaylistPreset?>(null) }
+    var presetMenuExpanded by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
     var descDraft by remember { mutableStateOf("A custom shuffled playlist built by PlaylistRX") }
     var coverId by remember { mutableStateOf("custom_01") }
     var enableNewMusic by remember { mutableStateOf(false) }
 
-    val previewName = GlobalSettings.ensureRxPrefix(nameDraft, "[RX] Custom Mix")
+    val previewName = GlobalSettings.ensureRxPrefix(
+        nameDraft,
+        selectedPreset?.defaultName ?: "[RX] Custom Mix"
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -266,6 +275,235 @@ fun CreateCustomPlaylistDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("Create New [RX] Playlist", style = MaterialTheme.typography.titleLarge)
+
+                    // Presets Dropdown
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Presets", style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(RxSurface)
+                                    .border(1.dp, if (presetMenuExpanded) RxBorderStrong else RxBorder, RoundedCornerShape(6.dp))
+                                    .clickable { presetMenuExpanded = true }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val currentPreset = selectedPreset
+                                if (currentPreset != null) {
+                                    Image(
+                                        painter = painterResource(customCoverDrawableRes(currentPreset.coverId)),
+                                        contentDescription = currentPreset.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = currentPreset.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RxInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = currentPreset.summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = RxTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(RxCanvas)
+                                            .border(1.dp, RxBorder, RoundedCornerShape(4.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "+",
+                                            fontFamily = RxMonoFont,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RxTextMuted
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Custom (Blank)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = RxInk
+                                        )
+                                        Text(
+                                            text = "Start from scratch with default settings",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = RxTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (presetMenuExpanded) "▲" else "▼",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 10.sp,
+                                    color = RxTextMuted
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = presetMenuExpanded,
+                            onDismissRequest = { presetMenuExpanded = false },
+                            containerColor = RxCanvas,
+                            border = BorderStroke(1.dp, RxBorderStrong),
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .heightIn(max = 360.dp)
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(RxSurface)
+                                                .border(1.dp, RxBorder, RoundedCornerShape(4.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "+",
+                                                fontFamily = RxMonoFont,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = RxTextMuted
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                text = "Custom (Blank)",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (selectedPreset == null) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (selectedPreset == null) RxRedBright else RxInk
+                                            )
+                                            Text(
+                                                text = "Start from scratch with default settings",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = RxTextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    selectedPreset = null
+                                    nameDraft = ""
+                                    descDraft = "A custom shuffled playlist built by PlaylistRX"
+                                    coverId = "custom_01"
+                                    enableNewMusic = false
+                                    presetMenuExpanded = false
+                                }
+                            )
+                            CustomPlaylistPresets.ALL.forEach { preset ->
+                                val isSelected = selectedPreset?.id == preset.id
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Image(
+                                                painter = painterResource(customCoverDrawableRes(preset.coverId)),
+                                                contentDescription = preset.label,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .border(
+                                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                                        color = if (isSelected) RxRed else RxBorder,
+                                                        shape = RoundedCornerShape(4.dp)
+                                                    )
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = preset.label,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                                    color = if (isSelected) RxRedBright else RxInk,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = preset.summary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = RxTextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedPreset = preset
+                                        nameDraft = preset.defaultName.removePrefix("[RX] ").trim()
+                                        descDraft = preset.defaultDescription
+                                        coverId = preset.coverId
+                                        enableNewMusic = preset.newMusicEnabled
+                                        presetMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    selectedPreset?.let { preset ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(6.dp),
+                            color = RxSurface,
+                            border = BorderStroke(1.dp, RxBorder)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "PRESET CONFIG · ${preset.label.uppercase()}",
+                                    fontFamily = RxMonoFont,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RxRedBright
+                                )
+                                Text(
+                                    text = preset.summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = RxInk
+                                )
+                                Text(
+                                    text = "You can tweak any name, cover, filter, or weight setting after creating.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 10.sp,
+                                    color = RxTextMuted
+                                )
+                            }
+                        }
+                    }
+
                     Text(
                         text = "Spotify name: $previewName",
                         fontFamily = RxMonoFont,
@@ -316,7 +554,7 @@ fun CreateCustomPlaylistDialog(
                         onCheckedChange = { enableNewMusic = it }
                     )
 
-                    Text("Choose Cover Art (12 designs)", style = MaterialTheme.typography.titleSmall)
+                    Text("Choose Cover Art (${CustomCoverPreset.entries.size} designs)", style = MaterialTheme.typography.titleSmall)
                     CustomCoverPickerGrid(
                         selectedCoverId = coverId,
                         onSelect = { coverId = it }
@@ -339,7 +577,15 @@ fun CreateCustomPlaylistDialog(
                     RxPrimaryButton(
                         text = "Create",
                         onClick = {
-                            onCreate(
+                            val preset = selectedPreset
+                            val created = if (preset != null) {
+                                preset.buildConfig(
+                                    nameOverride = previewName,
+                                    descriptionOverride = descDraft,
+                                    coverIdOverride = coverId,
+                                    newMusicEnabledOverride = enableNewMusic
+                                )
+                            } else {
                                 CustomPlaylistConfig(
                                     id = UUID.randomUUID().toString().take(8),
                                     name = previewName,
@@ -347,7 +593,8 @@ fun CreateCustomPlaylistDialog(
                                     coverId = coverId,
                                     newMusicEnabled = enableNewMusic
                                 )
-                            )
+                            }
+                            onCreate(created)
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -613,7 +860,7 @@ fun CustomPlaylistDetailView(
                                 shape = RoundedCornerShape(6.dp)
                             )
                             Spacer(Modifier.height(10.dp))
-                            Text("Cover Art", style = MaterialTheme.typography.titleSmall)
+                            Text("Cover Art (${CustomCoverPreset.entries.size} designs)", style = MaterialTheme.typography.titleSmall)
                             Spacer(Modifier.height(6.dp))
                             CustomCoverPickerGrid(
                                 selectedCoverId = custom.coverId,

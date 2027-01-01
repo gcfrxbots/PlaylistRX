@@ -1,6 +1,7 @@
 package com.playlistrx.app
 
 import com.playlistrx.app.domain.AppSettings
+import com.playlistrx.app.domain.CustomPlaylistPresets
 import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistOverrideConfig
@@ -8,6 +9,7 @@ import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightingConfig
+import com.playlistrx.app.ui.components.CustomCoverPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -320,5 +322,48 @@ class WeightCalculatorTest {
         )
         assertTrue(wikiMetal.contains("heavy metal") && wikiMetal.contains("groove metal"))
         assertTrue(wikiKnot.isEmpty())
+    }
+
+    @Test
+    fun customPlaylistPresetsAreCompleteAndValid() {
+        val presets = CustomPlaylistPresets.ALL
+        assertEquals(8, presets.size)
+
+        // All preset IDs and cover IDs are unique and registered in CustomCoverPreset
+        assertEquals(8, presets.map { it.id }.toSet().size)
+        val registeredCovers = CustomCoverPreset.entries.map { it.coverId }.toSet()
+        assertEquals(20, registeredCovers.size)
+        val presetCovers = presets.map { it.coverId }.toSet()
+        assertEquals(8, presetCovers.size)
+        assertTrue(registeredCovers.containsAll(presetCovers))
+
+        // Every built config gets an [RX] prefix and preserves override filters
+        presets.forEach { preset ->
+            val cfg = preset.buildConfig()
+            assertTrue("Preset ${preset.id} name should start with [RX] ", cfg.name.startsWith("[RX] "))
+            assertEquals(preset.coverId, cfg.coverId)
+            assertEquals(preset.songsLimit, cfg.songsLimit)
+            assertTrue(cfg.id.isNotBlank())
+        }
+
+        // Spot-check key preset parameters
+        val chill = CustomPlaylistPresets.forId("chill")!!.buildConfig()
+        assertEquals(35, chill.overrides.filtersOverride?.maxIntensity)
+        assertTrue(chill.overrides.filtersOverride?.intensityFilterEnabled == true)
+
+        val workout = CustomPlaylistPresets.forId("workout")!!.buildConfig()
+        assertEquals(70, workout.overrides.filtersOverride?.minIntensity)
+        assertTrue(workout.overrides.filtersOverride?.intensityFilterEnabled == true)
+
+        val oldSchool = CustomPlaylistPresets.forId("old_school")!!.buildConfig()
+        assertEquals(1975, oldSchool.overrides.filtersOverride?.minReleaseYear)
+        assertEquals(2000, oldSchool.overrides.filtersOverride?.maxReleaseYear)
+        assertTrue(oldSchool.overrides.filtersOverride?.yearFilterEnabled == true)
+
+        val discovery = CustomPlaylistPresets.forId("discovery")!!.buildConfig()
+        assertTrue(discovery.newMusicEnabled)
+        assertTrue(discovery.similarArtistHopsEnabled)
+        assertEquals(75, discovery.similarArtistHopsPercent)
+        assertEquals(10f, discovery.overrides.notInUserPlaylistsBaseWeightOverride ?: 0f, 0.01f)
     }
 }
