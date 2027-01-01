@@ -6,6 +6,8 @@ import com.playlistrx.app.data.spotify.SpotifyGateway
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.CustomPlaylistConfig
 import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.PlaylistOverrideConfig
+import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.PlaylistProcessor
 import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.RejectionCategory
@@ -384,5 +386,58 @@ class PlaylistProcessorTest {
         assertTrue("Expected custom cover uploaded", fake.coverWrites.contains("pl_custom_c_metal"))
         assertTrue("Expected custom snapshot saved", result.snapshots.containsKey("CUSTOM_c_metal"))
         assertEquals(fake.playlists["pl_custom_c_metal"]!!.size, result.record.customPlaylistCounts["c_metal"])
+    }
+
+    @Test
+    fun masterMaxIntensityFiltersOutHeavyRadioMixTracksEvenWhenApisReturnNothing() = runTest {
+        val fake = FakeSpotifyGateway()
+        // Add an unenriched heavy metal track to Radio artist catalog & a chill track to source playlist
+        val ffdpTrack = TrackMetadata("ffdp_hts", "Hard To See", "Five Finger Death Punch", "a_ffdp")
+        val chillTrack = TrackMetadata("bi_hol", "Holocene", "Bon Iver", "a_bon")
+        val gateway = object : SpotifyGateway by fake {
+            override suspend fun getPlaylistTracks(playlistId: String): List<String> {
+                return if (playlistId == "pl_chill") listOf("bi_hol", "ffdp_hts") else fake.getPlaylistTracks(playlistId)
+            }
+            override suspend fun getTracksInfo(trackIds: List<String>, onProgress: (Int, Int) -> Unit): Map<String, TrackMetadata> {
+                val extra = mapOf("ffdp_hts" to ffdpTrack, "bi_hol" to chillTrack)
+                return fake.getTracksInfo(trackIds, onProgress) + trackIds.mapNotNull { id -> extra[id]?.let { id to it } }.toMap()
+            }
+            override suspend fun getArtistTopTracks(artistId: String, artistName: String, market: String): List<TrackMetadata> {
+                return if (artistId == "a_ffdp" || artistName.contains("Five Finger", true)) listOf(ffdpTrack)
+                else listOf(ffdpTrack)
+            }
+        }
+
+        val processor = PlaylistProcessor(gateway = gateway, random = Random(3))
+        val settings = AppSettings(
+            global = AppSettings().global.copy(
+                playlistsToInclude = listOf("Chill"),
+                assignPlaylistCovers = false
+            ),
+            master = AppSettings().master.copy(
+                masterSongsLimit = 50,
+                includeRadioInMaster = true,
+                overrides = PlaylistOverrideConfig(
+                    filtersOverride = TrackFilterConfig(
+                        intensityFilterEnabled = true,
+                        minIntensity = 0,
+                        maxIntensity = 30,
+                        intensityOutsidePenalty = 10f
+                    )
+                )
+            ),
+            radio = AppSettings().radio.copy(
+                numberOfRadioArtists = 5,
+                radioArtistSongs = 3,
+                removeRadioSongsByWeight = false
+            )
+        )
+
+        val result = processor.runFullPrescription(settings, trigger = "Test")
+        assertTrue(result.record.success)
+        // Radio itself has no intensity filter so it has ffdp_hts, whereas Master (max 30% intensity) blocks it from both source AND Radio mix!
+        assertTrue("Expected Radio to contain ffdp_hts", fake.playlists["pl_radio"]!!.contains("ffdp_hts"))
+        assertFalse("Expected Master (maxIntensity=30) to block ffdp_hts", fake.playlists["pl_master"]!!.contains("ffdp_hts"))
+        assertTrue("Expected Master (maxIntensity=30) to keep Bon Iver Holocene", fake.playlists["pl_master"]!!.contains("bi_hol"))
     }
 }

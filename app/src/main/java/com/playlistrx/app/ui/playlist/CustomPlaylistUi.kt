@@ -58,6 +58,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.playlistrx.app.domain.AppCacheState
 import com.playlistrx.app.domain.AppSettings
 import com.playlistrx.app.domain.CustomPlaylistConfig
+import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.GlobalSettings
 import com.playlistrx.app.domain.PlaylistOverrideConfig
 import com.playlistrx.app.domain.PlaylistSnapshot
@@ -830,8 +831,9 @@ fun CustomPlaylistDetailView(
                 Text(track.artistName, style = MaterialTheme.typography.bodyMedium)
                 val metaParts = buildList {
                     track.releaseYear?.let { add("$it") }
-                    track.intensityScore?.let { add("Intensity $it/100") }
-                    track.bpm?.let { add("$it BPM") }
+                    val shownIntensity = track.intensityScore
+                        ?: if (effective.filters.intensityFilterEnabled) GenreIntensityEstimator.computeGuaranteedIntensity(track) else null
+                    shownIntensity?.let { add("Intensity $it/100") }
                     if (track.artistGenres.isNotEmpty()) add(track.artistGenres.take(3).joinToString(", "))
                 }
                 if (metaParts.isNotEmpty()) {

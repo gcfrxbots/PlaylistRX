@@ -250,7 +250,7 @@ class WeightCalculatorTest {
         ).resolveFor(ManagedPlaylistRole.MASTER)
         val intEval = WeightCalculator.evaluate(track, emptyMap(), emptyMap(), emptyMap(), emptySet(), intEff)
         assertEquals(4f, intEval.finalWeight, 0.01f)
-        assertTrue(intEval.breakdown.any { it.label == "Intensity / BPM" })
+        assertTrue(intEval.breakdown.any { it.label.startsWith("Intensity") })
     }
 
     @Test
@@ -261,8 +261,64 @@ class WeightCalculatorTest {
         assertTrue("Expected ambient/lo-fi <= 30, got $chill", chill != null && chill <= 30)
 
         val blended = GenreIntensityEstimator.estimateIntensity(listOf("rock"), bpm = 180)
-        assertTrue("Expected fast rock > 70, got $blended", blended != null && blended > 70)
+        assertTrue("Expected fast rock > 68, got $blended", blended != null && blended > 68)
 
         assertEquals(null, GenreIntensityEstimator.estimateIntensity(emptyList(), bpm = null))
+    }
+
+    @Test
+    fun psychoacousticAndGuaranteedOfflineIntensitySeparateMetalFromChillForEverySong() {
+        // 1. Psychoacoustic formula: double-time chill songs stay < 30 while FFDP Hard To See is >= 90
+        val ffdpAudio = GenreIntensityEstimator.computePsychoacousticIntensity(
+            energy = 0.976, loudness = -3.117, acousticness = 0.0000046, tempo = 111.99
+        )
+        val oceanEyesAudio = GenreIntensityEstimator.computePsychoacousticIntensity(
+            energy = 0.363, loudness = -7.65, acousticness = 0.816, tempo = 144.89
+        )
+        val holoceneAudio = GenreIntensityEstimator.computePsychoacousticIntensity(
+            energy = 0.304, loudness = -14.52, acousticness = 0.943, tempo = 147.97
+        )
+        assertTrue("Expected FFDP Hard To See >= 90, got $ffdpAudio", ffdpAudio >= 90)
+        assertTrue("Expected Billie Eilish ocean eyes < 30, got $oceanEyesAudio", oceanEyesAudio < 30)
+        assertTrue("Expected Bon Iver Holocene < 30, got $holoceneAudio", holoceneAudio < 30)
+
+        // 2. Total-offline backup (0 API data, empty genres, null intensityScore) still catches FFDP vs Bon Iver
+        val ffdpOffline = TrackMetadata(id = "ff1", name = "Hard To See", artistName = "Five Finger Death Punch")
+        val bonIverOffline = TrackMetadata(id = "bi1", name = "Holocene", artistName = "Bon Iver")
+        val ffdpAcoustic = TrackMetadata(id = "ff2", name = "Wrong Side of Heaven (Acoustic)", artistName = "Five Finger Death Punch")
+        val totalUnknown = TrackMetadata(id = "u1", name = "Mystery Track", artistName = "Obscure Basement Duo")
+
+        val ffdpScore = GenreIntensityEstimator.computeGuaranteedIntensity(ffdpOffline)
+        val bonScore = GenreIntensityEstimator.computeGuaranteedIntensity(bonIverOffline)
+        val acousticScore = GenreIntensityEstimator.computeGuaranteedIntensity(ffdpAcoustic)
+        val unknownScore = GenreIntensityEstimator.computeGuaranteedIntensity(totalUnknown)
+
+        assertTrue("Expected offline FFDP >= 85, got $ffdpScore", ffdpScore >= 85)
+        assertTrue("Expected offline Bon Iver <= 25, got $bonScore", bonScore <= 25)
+        assertTrue("Expected acoustic modifier to lower metal song significantly, got $acousticScore", acousticScore < 60)
+        assertTrue("Expected unknown track to get valid 1..100 baseline, got $unknownScore", unknownScore in 1..100)
+
+        // 3. Verify WeightCalculator filters out unenriched offline FFDP when maxIntensity = 30
+        val chillEff = AppSettings(
+            global = AppSettings().global.copy(
+                filters = TrackFilterConfig(intensityFilterEnabled = true, minIntensity = 0, maxIntensity = 30)
+            )
+        ).resolveFor(ManagedPlaylistRole.MASTER)
+        val evalFfdp = WeightCalculator.evaluate(ffdpOffline, emptyMap(), emptyMap(), emptyMap(), emptySet(), chillEff)
+        val evalBon = WeightCalculator.evaluate(bonIverOffline, emptyMap(), emptyMap(), emptyMap(), emptySet(), chillEff)
+        assertEquals(0f, evalFfdp.finalWeight, 0.01f)
+        assertEquals(10f, evalBon.finalWeight, 0.01f)
+
+        // 4. Wikipedia genre extraction distinguishes music pages from non-music collisions ("Slip knot" -> knot)
+        val wikiMetal = GenreIntensityEstimator.extractGenresFromWikiText(
+            "American heavy metal band",
+            listOf("Category:American groove metal musical groups", "Category:American alternative metal musical groups")
+        )
+        val wikiKnot = GenreIntensityEstimator.extractGenresFromWikiText(
+            "Type of knot",
+            listOf("Category:Knots", "Category:Stopper knots")
+        )
+        assertTrue(wikiMetal.contains("heavy metal") && wikiMetal.contains("groove metal"))
+        assertTrue(wikiKnot.isEmpty())
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
@@ -84,18 +85,12 @@ fun TrackFiltersEditor(
     var maxYearDraft by remember(filters.maxReleaseYear) {
         mutableStateOf(filters.maxReleaseYear?.toString().orEmpty())
     }
-    var minBpmDraft by remember(filters.minBpm) {
-        mutableStateOf(filters.minBpm?.toString().orEmpty())
-    }
-    var maxBpmDraft by remember(filters.maxBpm) {
-        mutableStateOf(filters.maxBpm?.toString().orEmpty())
-    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 1. Genre Filter
         RxToggleRow(
             title = "Genre Filter",
-            subtitle = "Matches Spotify artist genres (case-insensitive substring).",
+            subtitle = "Matches artist genres (case-insensitive substring).",
             checked = filters.genreFilterEnabled,
             onCheckedChange = { onChange(filters.copy(genreFilterEnabled = it)) }
         )
@@ -238,10 +233,10 @@ fun TrackFiltersEditor(
 
         RxDivider()
 
-        // 3. Intensity / BPM Filter (powered by ReccoBeats audio features)
+        // 3. Intensity Filter (behind-the-scenes 100%-coverage engine)
         RxToggleRow(
-            title = "Intensity & BPM Filter",
-            subtitle = "Combines energy + tempo into a 0–100 intensity score (via ReccoBeats).",
+            title = "Intensity Filter",
+            subtitle = "Filter songs from chill & mellow (0) to heavy & intense (100).",
             checked = filters.intensityFilterEnabled,
             onCheckedChange = { onChange(filters.copy(intensityFilterEnabled = it)) }
         )
@@ -255,7 +250,7 @@ fun TrackFiltersEditor(
                     subtitle = "0 = very chill · 100 = most intense",
                     onValueChange = { v ->
                         val next = v.roundToInt().coerceIn(0, filters.maxIntensity)
-                        onChange(filters.copy(minIntensity = next))
+                        onChange(filters.copy(minIntensity = next, minBpm = null, maxBpm = null))
                     }
                 )
                 RxSliderRow(
@@ -266,70 +261,15 @@ fun TrackFiltersEditor(
                     subtitle = "Allows tracks from ${filters.minIntensity} to ${filters.maxIntensity} intensity.",
                     onValueChange = { v ->
                         val next = v.roundToInt().coerceIn(filters.minIntensity, 100)
-                        onChange(filters.copy(maxIntensity = next))
+                        onChange(filters.copy(maxIntensity = next, minBpm = null, maxBpm = null))
                     }
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = minBpmDraft,
-                        onValueChange = { raw ->
-                            val clean = raw.filter { it.isDigit() }.take(3)
-                            minBpmDraft = clean
-                            val parsed = clean.toIntOrNull()?.takeIf { it in 40..250 }
-                            onChange(filters.copy(minBpm = if (clean.isEmpty()) null else parsed ?: filters.minBpm))
-                        },
-                        label = { Text("Min BPM", fontSize = 11.sp) },
-                        placeholder = { Text("Any", fontSize = 12.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RxBorderStrong,
-                            unfocusedBorderColor = RxBorder,
-                            focusedTextColor = RxInk,
-                            unfocusedTextColor = RxInk,
-                            focusedContainerColor = RxCanvas,
-                            unfocusedContainerColor = RxCanvas,
-                            focusedLabelColor = RxRedBright,
-                            unfocusedLabelColor = RxTextMuted
-                        )
-                    )
-                    OutlinedTextField(
-                        value = maxBpmDraft,
-                        onValueChange = { raw ->
-                            val clean = raw.filter { it.isDigit() }.take(3)
-                            maxBpmDraft = clean
-                            val parsed = clean.toIntOrNull()?.takeIf { it in 40..250 }
-                            onChange(filters.copy(maxBpm = if (clean.isEmpty()) null else parsed ?: filters.maxBpm))
-                        },
-                        label = { Text("Max BPM", fontSize = 11.sp) },
-                        placeholder = { Text("Any", fontSize = 12.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(6.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RxBorderStrong,
-                            unfocusedBorderColor = RxBorder,
-                            focusedTextColor = RxInk,
-                            unfocusedTextColor = RxInk,
-                            focusedContainerColor = RxCanvas,
-                            unfocusedContainerColor = RxCanvas,
-                            focusedLabelColor = RxRedBright,
-                            unfocusedLabelColor = RxTextMuted
-                        )
-                    )
-                }
                 RxSliderRow(
-                    title = "Outside intensity/BPM penalty",
+                    title = "Outside intensity penalty",
                     valueText = "-${WeightCalculator.trimNum(filters.intensityOutsidePenalty)}",
                     value = filters.intensityOutsidePenalty,
                     valueRange = 0f..10f,
-                    subtitle = "Songs outside your intensity/BPM range have a ${filteredOutPct(filters.intensityOutsidePenalty)}% chance to be filtered out each run",
+                    subtitle = "Songs outside ${filters.minIntensity}–${filters.maxIntensity} intensity have a ${filteredOutPct(filters.intensityOutsidePenalty)}% chance to be filtered out each run",
                     onValueChange = { v ->
                         onChange(filters.copy(intensityOutsidePenalty = WeightCalculator.roundTenth(v)))
                     }
@@ -414,34 +354,13 @@ fun ActiveFilterValuesSection(
 
         if (filters.intensityFilterEnabled) {
             if (shownAny) RxDivider()
-            val hasIntensity = track.intensityScore != null
-            val hasBpm = track.bpm != null
-            val hasData = hasIntensity || hasBpm
-            val intensityOutside = track.intensityScore != null &&
-                (track.intensityScore < filters.minIntensity || track.intensityScore > filters.maxIntensity)
-            val bpmOutside = track.bpm != null && (
-                (filters.minBpm != null && track.bpm < filters.minBpm) ||
-                    (filters.maxBpm != null && track.bpm > filters.maxBpm)
-                )
-            val valueParts = buildList {
-                track.intensityScore?.let { score ->
-                    val srcNote = track.intensitySource?.takeIf { it.isNotBlank() && it != "Audio" }
-                    add(if (srcNote != null) "$score/100 ($srcNote)" else "$score/100")
-                }
-                track.bpm?.let { add("$it BPM") }
-            }
-            val bpmRule = if (filters.minBpm != null || filters.maxBpm != null) {
-                " · ${filters.minBpm ?: "Any"}–${filters.maxBpm ?: "Any"} BPM"
-            } else ""
+            val resolvedIntensity = track.intensityScore ?: GenreIntensityEstimator.computeGuaranteedIntensity(track)
+            val intensityOutside = resolvedIntensity < filters.minIntensity || resolvedIntensity > filters.maxIntensity
             FilterCheckRow(
-                label = "Intensity / BPM",
-                valueText = if (valueParts.isNotEmpty()) valueParts.joinToString(" · ") else "Unavailable",
-                ruleText = "Allowed: ${filters.minIntensity}–${filters.maxIntensity}/100$bpmRule",
-                status = when {
-                    !hasData -> "NO DATA"
-                    intensityOutside || bpmOutside -> "OUTSIDE"
-                    else -> "PASS"
-                }
+                label = "Intensity",
+                valueText = "$resolvedIntensity/100",
+                ruleText = "Allowed: ${filters.minIntensity}–${filters.maxIntensity}/100",
+                status = if (intensityOutside) "OUTSIDE" else "PASS"
             )
         }
     }

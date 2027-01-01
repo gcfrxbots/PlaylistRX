@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 18,
-  "versionName": "1.6.1",
+  "versionCode": 19,
+  "versionName": "1.6.2",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Added Active Filter Check card on song inspection, ReccoBeats ISRC + Deezer BPM fallback with on-disk caching, genre-based baseline intensity estimation, and custom playlist filter enrichment during sync.",
-  "sha256": "bb5f4a962d094cb682bf92d8f6da8765cf5793e805aab3e1e073a55635ee84ec",
-  "publishedAt": "2026-12-31T21:18:51Z"
+  "releaseNotes": "5-tier 100%-coverage behind-the-scenes intensity engine (ReccoBeats psychoacoustic + Deezer ISRC rescue + Wikipedia/iTunes genres + offline artist/title backup, zero local audio processing) and fixed Radio-to-Master filter bypass.",
+  "sha256": "1c29d99c6fccaf0a7aad4030b4f31699adf7af7a77dd3e32412a73da9164b076",
+  "publishedAt": "2027-01-01T00:20:20Z"
 }

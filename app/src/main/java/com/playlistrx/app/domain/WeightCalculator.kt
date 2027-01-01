@@ -185,8 +185,8 @@ object WeightCalculator {
             }
         }
         if (filters.intensityFilterEnabled) {
-            val intensityOutside = track.intensityScore != null &&
-                (track.intensityScore < filters.minIntensity || track.intensityScore > filters.maxIntensity)
+            val resolvedIntensity = track.intensityScore ?: GenreIntensityEstimator.computeGuaranteedIntensity(track)
+            val intensityOutside = resolvedIntensity < filters.minIntensity || resolvedIntensity > filters.maxIntensity
             val bpmOutside = track.bpm != null && (
                 (filters.minBpm != null && track.bpm < filters.minBpm) ||
                     (filters.maxBpm != null && track.bpm > filters.maxBpm)
@@ -195,9 +195,9 @@ object WeightCalculator {
                 val delta = -(filters.intensityOutsidePenalty * modifier)
                 weight += delta
                 breakdown += WeightAdjustment(
-                    label = "Intensity / BPM",
+                    label = "Intensity ($resolvedIntensity/100)",
                     delta = roundTenth(delta),
-                    detail = "Intensity ${track.intensityScore ?: "?"}/100 · ${track.bpm ?: "?"} BPM"
+                    detail = "Outside ${filters.minIntensity}–${filters.maxIntensity}/100"
                 )
             }
         }

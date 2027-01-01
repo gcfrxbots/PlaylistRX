@@ -69,6 +69,7 @@ import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.PlaylistTrackEntry
 import com.playlistrx.app.domain.RejectedTrackEntry
 import com.playlistrx.app.domain.TopTracksTimeRange
+import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.TrackFilterConfig
 import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
@@ -1914,8 +1915,9 @@ private fun WeightBreakdownSheet(
         Text(text = item.track.artistName, style = MaterialTheme.typography.bodyMedium)
         val extraMeta = buildList {
             item.track.releaseYear?.let { add("$it") }
-            item.track.intensityScore?.let { add("Intensity $it/100") }
-            item.track.bpm?.let { add("$it BPM") }
+            val shownIntensity = item.track.intensityScore
+                ?: if (activeFilters.intensityFilterEnabled) GenreIntensityEstimator.computeGuaranteedIntensity(item.track) else null
+            shownIntensity?.let { add("Intensity $it/100") }
             if (item.track.artistGenres.isNotEmpty()) add(item.track.artistGenres.take(3).joinToString(", "))
         }
         if (extraMeta.isNotEmpty()) {

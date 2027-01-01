@@ -40,6 +40,22 @@ interface SpotifyGateway {
 
     suspend fun getArtistsGenres(artistIds: List<String>): Map<String, List<String>> = emptyMap()
 
+    /**
+     * Multi-source artist genre lookup keyed by lowercase trimmed artistName (and artistId when available),
+     * combining Spotify, Wikipedia batch categories/descriptions, and Apple Music/iTunes artist genres.
+     */
+    suspend fun getRichArtistGenres(artists: List<Pair<String?, String>>): Map<String, List<String>> {
+        val byId = getArtistsGenres(artists.mapNotNull { it.first?.takeIf(String::isNotBlank) })
+        val out = linkedMapOf<String, List<String>>()
+        for ((aid, name) in artists) {
+            val g = aid?.let { byId[it] }.orEmpty()
+            if (g.isNotEmpty() && name.isNotBlank()) {
+                out[name.trim().lowercase()] = g
+            }
+        }
+        return out
+    }
+
     /** Returns map of Spotify track ID -> Pair(intensityScore 0..100, bpm). */
     suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> = emptyMap()
 

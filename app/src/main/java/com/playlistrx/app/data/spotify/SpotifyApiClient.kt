@@ -1,6 +1,7 @@
 package com.playlistrx.app.data.spotify
 
 import android.util.Base64
+import com.playlistrx.app.domain.GenreIntensityEstimator
 import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistSummaryOption
 import com.playlistrx.app.domain.SpotifyUserProfile
@@ -83,7 +84,19 @@ class SpotifyApiClient(
     private var playlistDirectoryCache: MutableList<FoundPlaylist>? = null
     private val trackMetadataCache = ConcurrentHashMap<String, TrackMetadata>()
     private val artistGenresCache = ConcurrentHashMap<String, List<String>>()
-    private val audioFeaturesDiskFile: File? = cacheDir?.let { File(it, "audio_features_cache.json") }
+    private val richArtistGenresDiskFile: File? = cacheDir?.let { File(it, "artist_genres_cache_v1.json") }
+    private val richArtistGenresCache: ConcurrentHashMap<String, List<String>> by lazy {
+        val map = ConcurrentHashMap<String, List<String>>()
+        runCatching {
+            val f = richArtistGenresDiskFile
+            if (f != null && f.exists()) {
+                val loaded = json.decodeFromString<Map<String, List<String>>>(f.readText())
+                map.putAll(loaded)
+            }
+        }
+        map
+    }
+    private val audioFeaturesDiskFile: File? = cacheDir?.let { File(it, "audio_features_cache_v2.json") }
     private val audioFeaturesCache: ConcurrentHashMap<String, CachedAudioFeature> by lazy {
         val map = ConcurrentHashMap<String, CachedAudioFeature>()
         runCatching {
@@ -366,6 +379,169 @@ class SpotifyApiClient(
         return result
     }
 
+    override suspend fun getRichArtistGenres(artists: List<Pair<String?, String>>): Map<String, List<String>> =
+        withContext(Dispatchers.IO) {
+            val out = linkedMapOf<String, List<String>>()
+            val uncached = linkedMapOf<String, Pair<String?, String>>() // normKey -> (artistId, rawName)
+            for ((aid, rawName) in artists) {
+                val clean = rawName.trim()
+                if (clean.isEmpty() || clean.equals("Unknown", ignoreCase = true)) continue
+                val key = clean.lowercase()
+                val cached = richArtistGenresCache[key]
+                if (!cached.isNullOrEmpty()) {
+                    out[key] = cached
+                } else if (!uncached.containsKey(key)) {
+                    uncached[key] = aid to clean
+                }
+            }
+            if (uncached.isEmpty()) return@withContext out
+
+            var dirty = false
+
+            // Layer 1: Try Spotify /artists (works when Spotify provides non-empty genres)
+            val spotifyIds = uncached.values.mapNotNull { it.first?.takeIf(String::isNotBlank) }.distinct()
+            if (spotifyIds.isNotEmpty()) {
+                val spGenres = runCatching { getArtistsGenres(spotifyIds) }.getOrDefault(emptyMap())
+                for ((key, pair) in uncached.entries.toList()) {
+                    val g = pair.first?.let { spGenres[it] }.orEmpty()
+                    if (g.isNotEmpty()) {
+                        richArtistGenresCache[key] = g
+                        out[key] = g
+                        uncached.remove(key)
+                        dirty = true
+                    }
+                }
+            }
+
+            // Layer 2: Wikipedia MediaWiki Batch API (up to 40 artists per single HTTP GET, 99.99% uptime, zero auth)
+            if (uncached.isNotEmpty()) {
+                suspend fun queryWikiBatch(titleToArtistKey: Map<String, String>) {
+                    if (titleToArtistKey.isEmpty()) return
+                    for (chunk in titleToArtistKey.keys.toList().chunked(40)) {
+                        try {
+                            val titlesParam = encode(chunk.joinToString("|"))
+                            val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&redirects=1" +
+                                "&prop=categories|description&clshow=!hidden&cllimit=500&titles=$titlesParam"
+                            val req = Request.Builder()
+                                .url(url)
+                                .header("User-Agent", "PlaylistRX/1.6.2 (https://github.com/gcfrxbots/PlaylistRX)")
+                                .header("Accept", "application/json")
+                                .get()
+                                .build()
+                            val body = externalHttpClient.newCall(req).execute().use { resp ->
+                                if (!resp.isSuccessful) null else resp.body?.string()
+                            } ?: continue
+
+                            val queryObj = runCatching { json.parseToJsonElement(body).jsonObject.obj("query") }.getOrNull() ?: continue
+                            // Build reverse map from final resolved page title -> original requested title(s)
+                            val normalizedToOrig = mutableMapOf<String, String>()
+                            queryObj.arr("normalized")?.forEach { el ->
+                                val o = el as? JsonObject ?: return@forEach
+                                val from = o.str("from") ?: return@forEach
+                                val to = o.str("to") ?: return@forEach
+                                normalizedToOrig[to] = from
+                            }
+                            val redirectToSource = mutableMapOf<String, MutableList<String>>()
+                            queryObj.arr("redirects")?.forEach { el ->
+                                val o = el as? JsonObject ?: return@forEach
+                                val from = o.str("from") ?: return@forEach
+                                val to = o.str("to") ?: return@forEach
+                                redirectToSource.getOrPut(to) { mutableListOf() }.add(from)
+                            }
+
+                            val pagesObj = queryObj.obj("pages") ?: continue
+                            for ((_, pageEl) in pagesObj) {
+                                val page = pageEl as? JsonObject ?: continue
+                                if (page.containsKey("missing")) continue
+                                val pageTitle = page.str("title") ?: continue
+                                val desc = page.str("description").orEmpty()
+                                val cats = page.arr("categories")
+                                    ?.mapNotNull { (it as? JsonObject)?.str("title") }
+                                    .orEmpty()
+                                val extracted = GenreIntensityEstimator.extractGenresFromWikiText(desc, cats)
+                                if (extracted.isEmpty()) continue
+
+                                // Trace pageTitle back to all candidate input titles
+                                val candidateInputs = linkedSetOf(pageTitle)
+                                redirectToSource[pageTitle]?.let { sources ->
+                                    candidateInputs.addAll(sources)
+                                    sources.mapNotNull { normalizedToOrig[it] }.let(candidateInputs::addAll)
+                                }
+                                normalizedToOrig[pageTitle]?.let(candidateInputs::add)
+
+                                val matchedArtistKeys = candidateInputs.mapNotNull { cand ->
+                                    titleToArtistKey[cand]
+                                        ?: titleToArtistKey.entries.firstOrNull { it.key.equals(cand, ignoreCase = true) }?.value
+                                }.distinct()
+
+                                for (aKey in matchedArtistKeys) {
+                                    if (!out.containsKey(aKey)) {
+                                        richArtistGenresCache[aKey] = extracted
+                                        out[aKey] = extracted
+                                        uncached.remove(aKey)
+                                        dirty = true
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            diag("Wikipedia genre lookup skipped: ${e.message}")
+                        }
+                    }
+                }
+
+                // Pass 2a: Direct artist titles
+                val directMap = uncached.entries.associate { (k, pair) -> pair.second to k }
+                queryWikiBatch(directMap)
+
+                // Pass 2b: Disambiguated "(band)" and "(musician)" titles for ambiguous 1-word names (e.g. Slipknot, Queen, Nirvana, Tool)
+                if (uncached.isNotEmpty()) {
+                    val disambigMap = linkedMapOf<String, String>()
+                    for ((k, pair) in uncached) {
+                        disambigMap["${pair.second} (band)"] = k
+                        disambigMap["${pair.second} (musician)"] = k
+                    }
+                    queryWikiBatch(disambigMap)
+                }
+            }
+
+            // Layer 3: Apple Music / iTunes musicArtist fallback for any remaining uncached artists
+            if (uncached.isNotEmpty()) {
+                for ((key, pair) in uncached.entries.take(35)) {
+                    try {
+                        val term = encode(pair.second)
+                        val req = Request.Builder()
+                            .url("https://itunes.apple.com/search?term=$term&entity=musicArtist&limit=1")
+                            .header("Accept", "application/json")
+                            .get()
+                            .build()
+                        val body = externalHttpClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) null else resp.body?.string()
+                        } ?: continue
+                        val first = runCatching {
+                            (json.parseToJsonElement(body).jsonObject.arr("results")?.firstOrNull() as? JsonObject)
+                        }.getOrNull() ?: continue
+                        val genre = first.str("primaryGenreName")?.trim()?.takeIf {
+                            it.isNotBlank() && !it.equals("Music", ignoreCase = true)
+                        } ?: continue
+                        val gList = listOf(genre.lowercase())
+                        richArtistGenresCache[key] = gList
+                        out[key] = gList
+                        dirty = true
+                    } catch (_: Exception) {
+                        // Best-effort
+                    }
+                }
+            }
+
+            if (dirty && richArtistGenresDiskFile != null) {
+                runCatching {
+                    richArtistGenresDiskFile.parentFile?.mkdirs()
+                    richArtistGenresDiskFile.writeText(json.encodeToString(richArtistGenresCache.toMap()))
+                }
+            }
+            out
+        }
+
     override suspend fun getAudioFeatures(trackIds: List<String>): Map<String, Pair<Int, Int>> {
         val tracks = trackIds.distinct().map { id ->
             trackMetadataCache[id] ?: TrackMetadata(id = id, name = "", artistName = "")
@@ -394,28 +570,64 @@ class SpotifyApiClient(
             var dirty = false
             var reccoRateLimited = false
 
-            // Stage 1a: ReccoBeats batch lookup by Spotify ID (up to 40 per call)
-            for (batch in missing.chunked(40)) {
-                if (reccoRateLimited) break
-                try {
-                    val joined = batch.joinToString(",") { encode(it.id) }
+            suspend fun fetchReccoBatch(idsParam: String): JsonArray? {
+                for (attempt in 1..2) {
                     val req = Request.Builder()
-                        .url("https://api.reccobeats.com/v1/audio-features?ids=$joined")
+                        .url("https://api.reccobeats.com/v1/audio-features?ids=$idsParam")
                         .header("Accept", "application/json")
                         .get()
                         .build()
+                    var hit429 = false
+                    var retryWaitMs = 1500L
                     val body = externalHttpClient.newCall(req).execute().use { resp ->
                         if (resp.code == 429) {
-                            reccoRateLimited = true
-                            diag("ReccoBeats rate limited (429) — moving to fallbacks")
+                            hit429 = true
+                            val ra = resp.header("Retry-After")?.toLongOrNull()
+                            if (ra != null && ra in 1..5) retryWaitMs = ra * 1000L
                             return@use null
                         }
                         if (!resp.isSuccessful) return@use null
                         resp.body?.string()
-                    } ?: continue
+                    }
+                    if (hit429) {
+                        if (attempt == 1) {
+                            delay(retryWaitMs)
+                            continue
+                        } else {
+                            reccoRateLimited = true
+                            diag("ReccoBeats rate limited (429) — falling back to genre/offline intensity")
+                            return null
+                        }
+                    }
+                    val root = body?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+                    return root?.arr("content")
+                }
+                return null
+            }
 
-                    val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: continue
-                    val content = root.arr("content") ?: JsonArray(emptyList())
+            fun parseReccoFeature(item: JsonObject): CachedAudioFeature? {
+                val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: return null
+                val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull
+                val loudness = (item["loudness"] as? JsonPrimitive)?.doubleOrNull
+                val acousticness = (item["acousticness"] as? JsonPrimitive)?.doubleOrNull
+                val bpm = tempo?.roundToInt()?.coerceIn(0, 300)?.takeIf { it > 0 }
+                val intensity = GenreIntensityEstimator.computePsychoacousticIntensity(
+                    energy = energy,
+                    loudness = loudness,
+                    acousticness = acousticness,
+                    tempo = tempo
+                )
+                return CachedAudioFeature(intensityScore = intensity, bpm = bpm, source = "Audio")
+            }
+
+            // Stage 1a: ReccoBeats batch lookup by Spotify ID (up to 40 per call, politely paced)
+            val idChunks = missing.chunked(40)
+            for ((bIdx, batch) in idChunks.withIndex()) {
+                if (reccoRateLimited) break
+                try {
+                    if (bIdx > 0) delay(90L)
+                    val joined = batch.joinToString(",") { encode(it.id) }
+                    val content = fetchReccoBatch(joined) ?: continue
                     for (el in content) {
                         val item = el as? JsonObject ?: continue
                         val href = item.str("href").orEmpty()
@@ -425,14 +637,9 @@ class SpotifyApiClient(
                             item.str("id").orEmpty()
                         }
                         if (spotifyId.isBlank()) continue
-                        val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: continue
-                        val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull ?: continue
-                        val bpm = tempo.roundToInt().coerceIn(0, 300).takeIf { it > 0 }
-                        val tempoNorm = ((tempo - 60.0) / 140.0).coerceIn(0.0, 1.0)
-                        val intensity = ((energy * 0.72 + tempoNorm * 0.28) * 100.0).roundToInt().coerceIn(0, 100)
-                        val entry = CachedAudioFeature(intensityScore = intensity, bpm = bpm, source = "Audio")
+                        val entry = parseReccoFeature(item) ?: continue
                         audioFeaturesCache[spotifyId] = entry
-                        result[spotifyId] = AudioFeatureResult(intensity, bpm, "Audio")
+                        result[spotifyId] = AudioFeatureResult(entry.intensityScore, entry.bpm, entry.source)
                         dirty = true
                     }
                 } catch (e: Exception) {
@@ -447,36 +654,17 @@ class SpotifyApiClient(
                 for (batch in idByIsrc.keys.toList().chunked(40)) {
                     if (reccoRateLimited) break
                     try {
+                        delay(90L)
                         val joined = batch.joinToString(",") { encode(it) }
-                        val req = Request.Builder()
-                            .url("https://api.reccobeats.com/v1/audio-features?ids=$joined")
-                            .header("Accept", "application/json")
-                            .get()
-                            .build()
-                        val body = externalHttpClient.newCall(req).execute().use { resp ->
-                            if (resp.code == 429) {
-                                reccoRateLimited = true
-                                return@use null
-                            }
-                            if (!resp.isSuccessful) return@use null
-                            resp.body?.string()
-                        } ?: continue
-
-                        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: continue
-                        val content = root.arr("content") ?: JsonArray(emptyList())
+                        val content = fetchReccoBatch(joined) ?: continue
                         for (el in content) {
                             val item = el as? JsonObject ?: continue
                             val isrc = item.str("isrc")?.uppercase()?.trim() ?: continue
                             val matchedTracks = idByIsrc[isrc] ?: continue
-                            val energy = (item["energy"] as? JsonPrimitive)?.doubleOrNull ?: continue
-                            val tempo = (item["tempo"] as? JsonPrimitive)?.doubleOrNull ?: continue
-                            val bpm = tempo.roundToInt().coerceIn(0, 300).takeIf { it > 0 }
-                            val tempoNorm = ((tempo - 60.0) / 140.0).coerceIn(0.0, 1.0)
-                            val intensity = ((energy * 0.72 + tempoNorm * 0.28) * 100.0).roundToInt().coerceIn(0, 100)
-                            val entry = CachedAudioFeature(intensityScore = intensity, bpm = bpm, source = "Audio")
+                            val entry = parseReccoFeature(item) ?: continue
                             matchedTracks.forEach { t ->
                                 audioFeaturesCache[t.id] = entry
-                                result[t.id] = AudioFeatureResult(intensity, bpm, "Audio")
+                                result[t.id] = AudioFeatureResult(entry.intensityScore, entry.bpm, entry.source)
                             }
                             dirty = true
                         }
@@ -486,13 +674,14 @@ class SpotifyApiClient(
                 }
             }
 
-            // Stage 2: Deezer public BPM fallback for tracks still missing BPM (capped at 60 uncached per run)
-            val missingBpm = missing.filter {
-                (result[it.id]?.bpm == null) && it.name.isNotBlank() && it.artistName.isNotBlank()
+            // Stage 2: Deezer lookup for tracks still missing intensity/BPM (harvests both Deezer ISRC -> ReccoBeats AND Deezer BPM)
+            val missingStill = missing.filter {
+                (result[it.id]?.intensityScore == null) && it.name.isNotBlank() && it.artistName.isNotBlank()
             }.take(MAX_DEEZER_BPM_LOOKUPS_PER_RUN)
-            if (missingBpm.isNotEmpty()) {
+            if (missingStill.isNotEmpty()) {
+                val newlyFoundIsrcToTracks = linkedMapOf<String, MutableList<TrackMetadata>>()
                 var deezerHits = 0
-                for (t in missingBpm) {
+                for (t in missingStill) {
                     try {
                         val query = encode("${t.artistName} ${t.name}")
                         val searchReq = Request.Builder()
@@ -515,16 +704,19 @@ class SpotifyApiClient(
                         val trackBody = externalHttpClient.newCall(trackReq).execute().use { resp ->
                             if (!resp.isSuccessful) null else resp.body?.string()
                         } ?: continue
-                        val dzBpm = runCatching {
-                            (json.parseToJsonElement(trackBody).jsonObject["bpm"] as? JsonPrimitive)?.doubleOrNull
-                        }.getOrNull()
+                        val trackJson = runCatching { json.parseToJsonElement(trackBody).jsonObject }.getOrNull() ?: continue
+                        val dzIsrc = trackJson.str("isrc")?.uppercase()?.trim()?.takeIf { it.isNotBlank() }
+                        if (dzIsrc != null && t.isrc.isNullOrBlank()) {
+                            newlyFoundIsrcToTracks.getOrPut(dzIsrc) { mutableListOf() }.add(t)
+                        }
+                        val dzBpm = (trackJson["bpm"] as? JsonPrimitive)?.doubleOrNull
                         if (dzBpm != null && dzBpm > 0.0) {
                             val bpmInt = dzBpm.roundToInt().coerceIn(40, 260)
                             val existing = result[t.id]
                             val entry = CachedAudioFeature(
                                 intensityScore = existing?.intensityScore,
                                 bpm = bpmInt,
-                                source = existing?.source ?: "Deezer BPM"
+                                source = existing?.source ?: "Audio"
                             )
                             audioFeaturesCache[t.id] = entry
                             result[t.id] = AudioFeatureResult(entry.intensityScore, entry.bpm, entry.source)
@@ -535,8 +727,26 @@ class SpotifyApiClient(
                         // Best-effort
                     }
                 }
-                if (deezerHits > 0) {
-                    diag("Deezer BPM fallback resolved $deezerHits/${missingBpm.size} missing track(s)")
+                // Rescue ReccoBeats acoustic features using ISRCs discovered via Deezer!
+                if (newlyFoundIsrcToTracks.isNotEmpty() && !reccoRateLimited) {
+                    for (batch in newlyFoundIsrcToTracks.keys.toList().chunked(40)) {
+                        if (reccoRateLimited) break
+                        val content = runCatching { fetchReccoBatch(batch.joinToString(",") { encode(it) }) }.getOrNull() ?: continue
+                        for (el in content) {
+                            val item = el as? JsonObject ?: continue
+                            val isrc = item.str("isrc")?.uppercase()?.trim() ?: continue
+                            val matchedTracks = newlyFoundIsrcToTracks[isrc] ?: continue
+                            val entry = parseReccoFeature(item) ?: continue
+                            matchedTracks.forEach { t ->
+                                audioFeaturesCache[t.id] = entry
+                                result[t.id] = AudioFeatureResult(entry.intensityScore, entry.bpm, entry.source)
+                            }
+                            dirty = true
+                        }
+                    }
+                }
+                if (deezerHits > 0 || newlyFoundIsrcToTracks.isNotEmpty()) {
+                    diag("Deezer rescue checked ${missingStill.size} track(s) ($deezerHits BPM, ${newlyFoundIsrcToTracks.size} ISRC)")
                 }
             }
 

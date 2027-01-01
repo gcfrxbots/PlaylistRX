@@ -515,7 +515,7 @@ fun SettingsScreen(
                             RxCard {
                                 RxSectionHeader(
                                     "Content Filters",
-                                    "Genre, release year & intensity / BPM (all off by default)"
+                                    "Genre, release year & intensity (all off by default)"
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 TrackFiltersEditor(

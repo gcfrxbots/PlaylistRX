@@ -315,35 +315,50 @@ class PlaylistProcessor(
                 return loadSourceTracksByNames(sourcePlaylistNames, baseFrac, spanFrac)
             }
 
-            // Conditional metadata enrichment (0 API calls when filters are OFF)
-            val genreEnrichedArtistIds = mutableSetOf<String>()
+            // Conditional metadata enrichment (0 API calls when filters are OFF; 100% track coverage when ON)
+            val genreEnrichedArtistKeys = mutableSetOf<String>()
             val intensityEnrichedTrackIds = mutableSetOf<String>()
+            suspend fun enrichArtistsGenresInCache(
+                cache: MutableMap<String, TrackMetadata>,
+                targetTrackIds: Collection<String>
+            ) {
+                val neededArtists = linkedMapOf<String, Pair<String?, String>>()
+                for (tid in targetTrackIds) {
+                    val m = cache[tid] ?: continue
+                    if (m.artistGenres.isNotEmpty()) continue
+                    val clean = m.artistName.trim()
+                    if (clean.isEmpty() || clean.equals("Unknown", ignoreCase = true)) continue
+                    val key = clean.lowercase()
+                    if (key !in genreEnrichedArtistKeys && !neededArtists.containsKey(key)) {
+                        neededArtists[key] = m.artistId to clean
+                    }
+                }
+                if (neededArtists.isNotEmpty()) {
+                    log("Resolving genres for ${neededArtists.size} artist(s)…")
+                    val richMap = gateway.getRichArtistGenres(neededArtists.values.toList())
+                    genreEnrichedArtistKeys.addAll(neededArtists.keys)
+                    cache.entries.toList().forEach { (tid, meta) ->
+                        val g = richMap[meta.artistName.trim().lowercase()] ?: return@forEach
+                        if (g.isNotEmpty()) cache[tid] = meta.copy(artistGenres = g)
+                    }
+                }
+            }
+
             suspend fun enrichCacheForFilters(
                 cache: MutableMap<String, TrackMetadata>,
                 eff: EffectivePlaylistSettings,
                 trackIds: Collection<String>
             ) {
+                val unique = trackIds.distinct()
                 if (eff.filters.hasActiveGenreFilter) {
-                    val artistIds = trackIds.mapNotNull { cache[it]?.artistId?.takeIf(String::isNotBlank) }
-                        .distinct()
-                        .filterNot { genreEnrichedArtistIds.contains(it) }
-                    if (artistIds.isNotEmpty()) {
-                        log("Fetching genres for ${artistIds.size} artist(s)…")
-                        val genresByArtist = gateway.getArtistsGenres(artistIds)
-                        genreEnrichedArtistIds.addAll(artistIds)
-                        cache.entries.toList().forEach { (tid, meta) ->
-                            val aid = meta.artistId ?: return@forEach
-                            val g = genresByArtist[aid] ?: return@forEach
-                            if (g.isNotEmpty()) cache[tid] = meta.copy(artistGenres = g)
-                        }
-                    }
+                    enrichArtistsGenresInCache(cache, unique)
                 }
                 if (eff.filters.intensityFilterEnabled) {
-                    val needAudio = trackIds.distinct()
+                    val needAudio = unique
                         .filter { cache[it]?.intensityScore == null && !intensityEnrichedTrackIds.contains(it) }
                         .mapNotNull { cache[it] }
                     if (needAudio.isNotEmpty()) {
-                        log("Fetching BPM/intensity for ${needAudio.size} track(s) (ReccoBeats + ISRC + Deezer)…")
+                        log("Analyzing intensity for ${needAudio.size} track(s)…")
                         val audioMap = gateway.getAudioFeaturesForTracks(needAudio)
                         intensityEnrichedTrackIds.addAll(needAudio.map { it.id })
                         audioMap.forEach { (tid, res) ->
@@ -356,33 +371,14 @@ class PlaylistProcessor(
                         }
                     }
 
-                    // Ensure genres are fetched for tracks still missing intensityScore so baseline genre estimate can fill in
-                    val stillMissingIntensity = trackIds.distinct().filter { cache[it]?.intensityScore == null }
-                    if (stillMissingIntensity.isNotEmpty()) {
-                        val missingGenreArtists = stillMissingIntensity
-                            .mapNotNull { cache[it]?.artistId?.takeIf(String::isNotBlank) }
-                            .distinct()
-                            .filterNot { genreEnrichedArtistIds.contains(it) }
-                        if (missingGenreArtists.isNotEmpty()) {
-                            log("Fetching genres for ${missingGenreArtists.size} artist(s) for baseline intensity estimate…")
-                            val genresByArtist = gateway.getArtistsGenres(missingGenreArtists)
-                            genreEnrichedArtistIds.addAll(missingGenreArtists)
-                            cache.entries.toList().forEach { (tid, meta) ->
-                                val aid = meta.artistId ?: return@forEach
-                                val g = genresByArtist[aid] ?: return@forEach
-                                if (g.isNotEmpty()) cache[tid] = meta.copy(artistGenres = g)
-                            }
-                        }
-                        var estimatedCount = 0
-                        for (tid in stillMissingIntensity) {
+                    // For any tracks not covered by acoustic database, pull multi-source artist genres and guarantee 1..100 score
+                    val stillMissing = unique.filter { cache[it]?.intensityScore == null }
+                    if (stillMissing.isNotEmpty()) {
+                        enrichArtistsGenresInCache(cache, stillMissing)
+                        for (tid in stillMissing) {
                             val meta = cache[tid] ?: continue
-                            val est = GenreIntensityEstimator.estimateIntensity(meta.artistGenres, meta.bpm) ?: continue
-                            val src = if (meta.bpm != null) "BPM + Genre est." else "Genre est."
-                            cache[tid] = meta.copy(intensityScore = est, intensitySource = src)
-                            estimatedCount++
-                        }
-                        if (estimatedCount > 0) {
-                            log("Estimated baseline intensity for $estimatedCount track(s) using artist genres")
+                            val guaranteed = GenreIntensityEstimator.computeGuaranteedIntensity(meta)
+                            cache[tid] = meta.copy(intensityScore = guaranteed, intensitySource = "Guaranteed")
                         }
                     }
                 }
@@ -746,14 +742,69 @@ class PlaylistProcessor(
 
             val finalMasterTracks = truncatedMaster.toMutableList()
             if (settings.master.includeRadioInMaster && finalRadioTracks.isNotEmpty()) {
+                val missingRadioMeta = finalRadioTracks.distinct().filterNot { radioTrackMetadataCache.containsKey(it) }
+                if (missingRadioMeta.isNotEmpty()) {
+                    radioTrackMetadataCache.putAll(gateway.getTracksInfo(missingRadioMeta))
+                }
+                if (masterEffective.filters.hasAnyActiveFilter) {
+                    enrichCacheForFilters(radioTrackMetadataCache, masterEffective, finalRadioTracks)
+                }
+
+                // Ensure Radio tracks mixed into Master respect Master's blacklists, excluded words, and active content filters
+                val masterEligibleRadio = mutableListOf<String>()
+                for (rid in finalRadioTracks) {
+                    val meta = radioTrackMetadataCache[rid]
+                    if (meta != null) {
+                        val eval = WeightCalculator.evaluate(
+                            meta, masterTopPositions, tooMuchCounts, artistTooMuchCounts, masterAutoBlacklist, masterEffective,
+                            userPlaylistTrackIds = userPlaylistTrackIds
+                        )
+                        if (eval.isBlacklisted) {
+                            masterRejected += RejectedTrackEntry(
+                                track = meta,
+                                reason = eval.blacklistReason ?: "Blacklisted artist",
+                                category = RejectionCategory.BLACKLISTED_ARTIST,
+                                evaluation = eval
+                            )
+                            continue
+                        }
+                        val matchedWord = if (masterEffective.applyExcludedWords) {
+                            WeightCalculator.findMatchingExcludedWord(meta.name, masterEffective.excludedWords)
+                        } else null
+                        if (matchedWord != null) {
+                            masterRejected += RejectedTrackEntry(
+                                track = meta,
+                                reason = "Title contains excluded word \"$matchedWord\"",
+                                category = RejectionCategory.EXCLUDED_WORD,
+                                evaluation = eval
+                            )
+                            continue
+                        }
+                        val hitMasterFilter = masterEffective.filters.hasAnyActiveFilter && eval.breakdown.any {
+                            it.label == "Genre Filter" || it.label.startsWith("Release Year") || it.label.startsWith("Intensity")
+                        }
+                        if (hitMasterFilter && random.nextDouble() >= eval.inclusionProbability.toDouble()) {
+                            val pct = (eval.inclusionProbability * 100f).toInt()
+                            masterRejected += RejectedTrackEntry(
+                                track = meta,
+                                reason = "Filtered out from Radio mix (weight ${WeightCalculator.trimNum(eval.finalWeight)}, $pct% chance)",
+                                category = RejectionCategory.WEIGHT_ROLLED_OUT,
+                                evaluation = eval
+                            )
+                            continue
+                        }
+                    }
+                    masterEligibleRadio += rid
+                }
+
                 val mixCap = settings.master.radioSongsToMixIntoMaster
                 val radioToMix = when {
-                    mixCap == null || mixCap >= finalRadioTracks.size -> finalRadioTracks
+                    mixCap == null || mixCap >= masterEligibleRadio.size -> masterEligibleRadio
                     mixCap <= 0 -> emptyList()
-                    else -> finalRadioTracks.shuffled(random).take(mixCap)
+                    else -> masterEligibleRadio.shuffled(random).take(mixCap)
                 }
                 if (radioToMix.isEmpty()) {
-                    log("Radio mix cap is 0 — skipping Radio tracks in $masterName")
+                    log("No eligible Radio tracks mixed into $masterName")
                 } else {
                     log("Mixing ${radioToMix.size} of ${finalRadioTracks.size} Radio tracks into $masterName")
                     finalMasterTracks.addAll(radioToMix)
@@ -948,9 +999,25 @@ class PlaylistProcessor(
                             for (rawT in songs) {
                                 val t = radioTrackMetadataCache[rawT.id] ?: rawT
                                 val eval = WeightCalculator.evaluate(t, cTopPos, tooMuchCounts, artistTooMuchCounts, cAutoBl, cNewMusicEff, userPlaylistTrackIds)
-                                if (eval.isBlacklisted) continue
-                                if (cNewMusicEff.applyExcludedWords && WeightCalculator.findMatchingExcludedWord(t.name, cNewMusicEff.excludedWords) != null) continue
-                                if (custom.newMusicApplyWeight && random.nextDouble() >= eval.inclusionProbability.toDouble()) continue
+                                if (eval.isBlacklisted) {
+                                    cRejected += RejectedTrackEntry(t, eval.blacklistReason ?: "Blacklisted artist", RejectionCategory.BLACKLISTED_ARTIST, eval)
+                                    continue
+                                }
+                                val matchedWord = if (cNewMusicEff.applyExcludedWords) {
+                                    WeightCalculator.findMatchingExcludedWord(t.name, cNewMusicEff.excludedWords)
+                                } else null
+                                if (matchedWord != null) {
+                                    cRejected += RejectedTrackEntry(t, "Title contains excluded word \"$matchedWord\"", RejectionCategory.EXCLUDED_WORD, eval)
+                                    continue
+                                }
+                                val hitFilter = cNewMusicEff.filters.hasAnyActiveFilter && eval.breakdown.any {
+                                    it.label == "Genre Filter" || it.label.startsWith("Release Year") || it.label.startsWith("Intensity")
+                                }
+                                if ((custom.newMusicApplyWeight || hitFilter) && random.nextDouble() >= eval.inclusionProbability.toDouble()) {
+                                    val pct = (eval.inclusionProbability * 100f).toInt()
+                                    cRejected += RejectedTrackEntry(t, "Did not pass weight roll (weight ${WeightCalculator.trimNum(eval.finalWeight)}, $pct% chance)", RejectionCategory.WEIGHT_ROLLED_OUT, eval)
+                                    continue
+                                }
                                 elig += t.id
                             }
                             if (elig.isNotEmpty()) {
@@ -1176,13 +1243,15 @@ class PlaylistProcessor(
                 )
             }
         }
-        if (needGenres) {
-            val artistIds = trackInfo.values.mapNotNull { it.artistId?.takeIf(String::isNotBlank) }.distinct()
-            if (artistIds.isNotEmpty()) {
-                val genresByArtist = gateway.getArtistsGenres(artistIds)
+        if (needGenres && trackInfo.isNotEmpty()) {
+            val artists = trackInfo.values
+                .filter { it.artistName.isNotBlank() }
+                .map { it.artistId to it.artistName }
+                .distinctBy { it.second.trim().lowercase() }
+            if (artists.isNotEmpty()) {
+                val richMap = gateway.getRichArtistGenres(artists)
                 trackInfo.entries.toList().forEach { (tid, meta) ->
-                    val aid = meta.artistId ?: return@forEach
-                    val g = genresByArtist[aid] ?: return@forEach
+                    val g = richMap[meta.artistName.trim().lowercase()] ?: return@forEach
                     if (g.isNotEmpty()) trackInfo[tid] = meta.copy(artistGenres = g)
                 }
             }
@@ -1190,9 +1259,8 @@ class PlaylistProcessor(
         if (allEffs.any { it.filters.intensityFilterEnabled }) {
             trackInfo.entries.toList().forEach { (tid, meta) ->
                 if (meta.intensityScore == null) {
-                    val est = GenreIntensityEstimator.estimateIntensity(meta.artistGenres, meta.bpm) ?: return@forEach
-                    val src = if (meta.bpm != null) "BPM + Genre est." else "Genre est."
-                    trackInfo[tid] = meta.copy(intensityScore = est, intensitySource = src)
+                    val guaranteed = GenreIntensityEstimator.computeGuaranteedIntensity(meta)
+                    trackInfo[tid] = meta.copy(intensityScore = guaranteed, intensitySource = "Guaranteed")
                 }
             }
         }
