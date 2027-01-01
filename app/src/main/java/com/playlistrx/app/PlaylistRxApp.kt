@@ -10,6 +10,7 @@ import com.playlistrx.app.domain.ManagedPlaylistRole
 import com.playlistrx.app.domain.PlaylistProcessor
 import com.playlistrx.app.updater.GitHubUpdateManager
 import com.playlistrx.app.updater.UpdateScheduler
+import com.playlistrx.app.util.CustomCoverRenderer
 import com.playlistrx.app.worker.RefillScheduler
 import com.playlistrx.app.worker.RefillWorker
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +53,7 @@ class PlaylistRxApp : Application() {
         processor = PlaylistProcessor(
             gateway = apiClient,
             coverProvider = ::loadCoverBytes,
-            customCoverProvider = ::loadCustomCoverBytes
+            customCoverProvider = { coverId, name -> loadCustomCoverBytes(coverId, name) }
         )
         updateManager = GitHubUpdateManager(this)
 
@@ -71,7 +72,12 @@ class PlaylistRxApp : Application() {
         assets.open(role.coverAssetPath).use { it.readBytes() }
     }.getOrNull()
 
-    fun loadCustomCoverBytes(coverId: String): ByteArray? = runCatching {
-        assets.open("covers/$coverId.jpg").use { it.readBytes() }
+    fun loadCustomCoverBytes(coverId: String, playlistName: String? = null): ByteArray? = runCatching {
+        val raw = assets.open("covers/$coverId.jpg").use { it.readBytes() }
+        if (playlistName != null) {
+            runCatching { CustomCoverRenderer.renderWithPlaylistName(raw, playlistName) }.getOrDefault(raw)
+        } else {
+            raw
+        }
     }.getOrNull()
 }

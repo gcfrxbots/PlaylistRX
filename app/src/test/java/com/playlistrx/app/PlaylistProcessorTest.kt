@@ -345,10 +345,14 @@ class PlaylistProcessorTest {
     @Test
     fun similarArtistHopsAndCustomPlaylistWorkEndToEnd() = runTest {
         val fake = FakeSpotifyGateway()
+        val capturedCustomCoverCalls = mutableListOf<Pair<String, String>>()
         val processor = PlaylistProcessor(
             gateway = fake,
             coverProvider = { byteArrayOf(1, 2, 3) },
-            customCoverProvider = { byteArrayOf(4, 5, 6) },
+            customCoverProvider = { coverId, name ->
+                capturedCustomCoverCalls += coverId to name
+                byteArrayOf(4, 5, 6)
+            },
             random = Random(11)
         )
         val custom = CustomPlaylistConfig(
@@ -384,6 +388,7 @@ class PlaylistProcessorTest {
         assertTrue("Expected hopped Metallica track in Radio", fake.playlists["pl_radio"]!!.contains("hop1"))
         assertTrue("Expected custom playlist created & populated", fake.playlists["pl_custom_c_metal"]!!.contains("hop1"))
         assertTrue("Expected custom cover uploaded", fake.coverWrites.contains("pl_custom_c_metal"))
+        assertEquals(listOf("custom_12" to "[RX] Heavy Mix"), capturedCustomCoverCalls)
         assertTrue("Expected custom snapshot saved", result.snapshots.containsKey("CUSTOM_c_metal"))
         assertEquals(fake.playlists["pl_custom_c_metal"]!!.size, result.record.customPlaylistCounts["c_metal"])
     }

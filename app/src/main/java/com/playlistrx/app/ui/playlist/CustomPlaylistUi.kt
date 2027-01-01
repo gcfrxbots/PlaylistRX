@@ -48,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +80,7 @@ import com.playlistrx.app.ui.components.OverrideToggleHeader
 import com.playlistrx.app.ui.components.PaperContentEndPadding
 import com.playlistrx.app.ui.components.PaperContentStartPadding
 import com.playlistrx.app.ui.components.PaperSignatureFooter
+import com.playlistrx.app.ui.components.PaperStamp
 import com.playlistrx.app.ui.components.PaperTearDivider
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxCard
@@ -99,6 +103,7 @@ import com.playlistrx.app.ui.theme.RxIcons
 import com.playlistrx.app.ui.theme.RxInk
 import com.playlistrx.app.ui.theme.RxMonoFont
 import com.playlistrx.app.ui.theme.RxOnRed
+import com.playlistrx.app.ui.theme.RxPaperShadow
 import com.playlistrx.app.ui.theme.RxRed
 import com.playlistrx.app.ui.theme.RxRedBright
 import com.playlistrx.app.ui.theme.RxRedWash
@@ -111,6 +116,7 @@ import com.playlistrx.app.ui.theme.WeightZeroWash
 import java.util.UUID
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomPlaylistDirectoryEntry(
     indexLabel: String,
@@ -121,6 +127,11 @@ fun CustomPlaylistDirectoryEntry(
 ) {
     val name = custom.displayName()
     val trackCount = snapshot?.tracks?.size ?: 0
+    val rejectedCount = snapshot?.visibleRejectedTracks?.size ?: 0
+    val avgWeight = snapshot?.averageWeight ?: 0f
+    val (wFg, wBg) = weightColors(if (trackCount > 0) avgWeight else 10f, false)
+    val overridesCount = custom.overrides.activeOverrideCount +
+        if (custom.playlistsToIncludeOverride != null) 1 else 0
     val summary = buildString {
         append("${custom.songsLimit} cap")
         if (custom.newMusicEnabled) append(" · + New Music")
@@ -136,41 +147,89 @@ fun CustomPlaylistDirectoryEntry(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Top
         ) {
             Text(
                 text = indexLabel,
                 fontFamily = RxMonoFont,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = RxRedBright,
-                modifier = Modifier.width(24.dp)
-            )
-            Image(
-                painter = painterResource(customCoverDrawableRes(custom.coverId)),
-                contentDescription = name,
-                contentScale = ContentScale.Crop,
+                color = RxTextMuted.copy(alpha = 0.72f),
                 modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .border(1.dp, RxBorder, RoundedCornerShape(4.dp))
+                    .width(22.dp)
+                    .padding(top = 4.dp)
             )
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp, bottom = 2.dp)
+                    .drawBehind {
+                        drawRect(
+                            color = RxPaperShadow.copy(alpha = 0.8f),
+                            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                            size = Size(size.width, size.height)
+                        )
+                    }
+            ) {
+                Image(
+                    painter = painterResource(customCoverDrawableRes(custom.coverId)),
+                    contentDescription = "$name cover art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .border(1.dp, RxBorder, RoundedCornerShape(3.dp))
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+
+                Spacer(Modifier.height(6.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RxBadgeTag(text = "$trackCount SONGS", fg = RxInk, bg = RxSurfaceElevated)
+                    if (trackCount > 0) {
+                        RxBadgeTag(text = "AVG ${WeightCalculator.trimNum(avgWeight)}", fg = wFg, bg = wBg)
+                    }
+                    if (rejectedCount > 0) {
+                        RxBadgeTag(text = "$rejectedCount REJ", fg = RxRedBright, bg = RxRedWash)
+                    }
+                    if (overridesCount > 0) {
+                        PaperStamp(
+                            text = "$overridesCount OVR",
+                            color = RxRedBright,
+                            bgColor = RxRedWash.copy(alpha = 0.7f),
+                            rotationDeg = -2.5f,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(5.dp))
+
                 Text(
-                    text = "$trackCount tracks · $summary",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = summary,
+                    fontFamily = RxMonoFont,
+                    fontSize = 10.sp,
+                    color = RxTextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            RxIcons.ChevronRight(color = RxTextMuted, size = 18.dp)
+            Spacer(Modifier.width(4.dp))
+            RxIcons.ChevronRight(
+                color = RxTextMuted,
+                size = 18.dp,
+                modifier = Modifier.padding(top = 24.dp)
+            )
         }
         if (showDivider) {
             PaperTearDivider(compact = true)

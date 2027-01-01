@@ -10,6 +10,7 @@ import com.playlistrx.app.domain.TrackMetadata
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightingConfig
 import com.playlistrx.app.ui.components.CustomCoverPreset
+import com.playlistrx.app.util.CustomCoverRenderer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -365,5 +366,28 @@ class WeightCalculatorTest {
         assertTrue(discovery.similarArtistHopsEnabled)
         assertEquals(75, discovery.similarArtistHopsPercent)
         assertEquals(10f, discovery.overrides.notInUserPlaylistsBaseWeightOverride ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun customCoverRendererFormatsAndWrapsTitles() {
+        assertEquals("CHILL MIX", CustomCoverRenderer.formatCoverTitle("[RX] Chill Mix"))
+        assertEquals("LATE NIGHT", CustomCoverRenderer.formatCoverTitle("[rx]  late night  "))
+        assertEquals("ROAD TRIP", CustomCoverRenderer.formatCoverTitle("Road Trip"))
+        assertEquals("CUSTOM MIX", CustomCoverRenderer.formatCoverTitle("[RX]   "))
+        assertEquals("CUSTOM MIX", CustomCoverRenderer.formatCoverTitle(""))
+
+        // Short string stays on one line
+        assertEquals("WORKOUT" to "", CustomCoverRenderer.splitIntoTwoLines("WORKOUT"))
+
+        // Long multi-word title splits cleanly at word boundary near midpoint
+        val (l1, l2) = CustomCoverRenderer.splitIntoTwoLines("LATE NIGHT ACOUSTIC VIBES", maxCharsPerLine = 18)
+        assertTrue("Line 1 should be non-empty and <= 18 chars: '$l1'", l1.isNotEmpty() && l1.length <= 18)
+        assertTrue("Line 2 should be non-empty and <= 18 chars: '$l2'", l2.isNotEmpty() && l2.length <= 18)
+
+        // Very long single word hard-splits and truncates remainder with ellipsis
+        val (wl1, wl2) = CustomCoverRenderer.splitIntoTwoLines("A".repeat(42), maxCharsPerLine = 18)
+        assertEquals(18, wl1.length)
+        assertEquals(18, wl2.length)
+        assertTrue(wl2.endsWith("..."))
     }
 }

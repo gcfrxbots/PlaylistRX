@@ -2,14 +2,14 @@
   "schemaVersion": 1,
   "repo": "gcfrxbots/PlaylistRX",
   "branch": "dev",
-  "updatedAtUtc": "2027-01-01T06:15:00Z",
+  "updatedAtUtc": "2027-01-01T16:12:00Z",
   "app": {
-    "versionCode": 20,
-    "versionName": "1.6.3",
+    "versionCode": 21,
+    "versionName": "1.6.4",
     "file": "PlaylistRX.apk",
     "downloadUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-    "sha256": "be478ad23c6718ff332e25d907c68a4115d1a3d00c991fdbb1a817722d19f11f",
-    "sizeBytes": 10681546,
-    "notes": "Added 8 pre-made custom [RX] playlist presets (Chill, Workout, Old School, Focus & Study, Road Trip, Late Night, Discovery Radar, 2010s+ Fresh) with dedicated programmatic prescription-paper artwork, a Presets dropdown in Create New [RX] Playlist, and all 20 cover art designs available across both the Create dialog and playlist Settings editor."
+    "sha256": "93d77392e49f05aeb5eb5b252cdafaba0fb7a754eac6adbf5062ae77ae2e954f",
+    "sizeBytes": 10697930,
+    "notes": "Custom playlists now stamp their actual playlist name onto the uploaded Spotify cover art (while keeping pre-baked labels in the in-app cover picker), custom playlist cards in the Playlists menu now show songs/average weight/rejected/override stickers, and the Home screen now displays a Recent Runs ledger for the past 5 runs."
   }
 }

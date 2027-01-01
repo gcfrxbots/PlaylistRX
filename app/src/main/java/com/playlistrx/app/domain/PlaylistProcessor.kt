@@ -41,7 +41,7 @@ data class ProcessingResult(
 class PlaylistProcessor(
     private val gateway: SpotifyGateway,
     private val coverProvider: suspend (ManagedPlaylistRole) -> ByteArray? = { null },
-    private val customCoverProvider: suspend (String) -> ByteArray? = { null },
+    private val customCoverProvider: suspend (coverId: String, playlistName: String) -> ByteArray? = { _, _ -> null },
     private val random: Random = Random.Default
 ) {
     private val _progress = MutableStateFlow(ProcessingProgress())
@@ -1039,7 +1039,7 @@ class PlaylistProcessor(
                         warnings += "Description update failed for $cName: ${err.message}"
                     }
                     if (settings.global.assignPlaylistCovers) {
-                        val cBytes = runCatching { customCoverProvider(custom.coverId) }.getOrNull()
+                        val cBytes = runCatching { customCoverProvider(custom.coverId, cName) }.getOrNull()
                         if (cBytes != null) {
                             runCatching { gateway.uploadManagedPlaylistCover(customId, cBytes, guard) }
                                 .onFailure { err -> warnings += "Cover upload failed for $cName: ${err.message}" }

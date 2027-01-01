@@ -1,8 +1,8 @@
 ﻿{
-  "versionCode": 20,
-  "versionName": "1.6.3",
+  "versionCode": 21,
+  "versionName": "1.6.4",
   "apkUrl": "https://raw.githubusercontent.com/gcfrxbots/PlaylistRX/dev/Releases/PlaylistRX.apk",
-  "releaseNotes": "Added 8 pre-made custom [RX] playlist presets with dedicated prescription-paper artwork, a Presets dropdown in Create New [RX] Playlist, and all 20 cover art options selectable everywhere.",
-  "sha256": "be478ad23c6718ff332e25d907c68a4115d1a3d00c991fdbb1a817722d19f11f",
-  "publishedAt": "2027-01-01T06:15:00Z"
+  "releaseNotes": "Dynamic custom playlist names on uploaded Spotify cover art, songs/avg weight/rejected/override stickers on custom playlist cards, and a 5-run Recent Runs ledger on the Home screen.",
+  "sha256": "93d77392e49f05aeb5eb5b252cdafaba0fb7a754eac6adbf5062ae77ae2e954f",
+  "publishedAt": "2027-01-01T16:12:00Z"
 }

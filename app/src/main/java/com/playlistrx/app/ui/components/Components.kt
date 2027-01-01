@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.playlistrx.app.R
 import com.playlistrx.app.domain.ManagedPlaylistRole
+import com.playlistrx.app.domain.RunRecord
 import com.playlistrx.app.domain.WeightCalculator
 import com.playlistrx.app.domain.WeightEvaluation
 import com.playlistrx.app.ui.theme.RxBorder
@@ -568,4 +569,56 @@ fun formatRelativeTime(epochMs: Long): String {
 fun formatTimestamp(epochMs: Long): String {
     if (epochMs <= 0L) return "—"
     return SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.getDefault()).format(Date(epochMs))
+}
+
+@Composable
+fun RunHistoryLedgerRow(record: RunRecord, showDivider: Boolean) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatTimestamp(record.completedAtEpochMs),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                PaperStamp(
+                    text = if (record.success) "OK · ${record.trigger.uppercase()}" else "FAILED",
+                    color = if (record.success) WeightHealthy else WeightZero,
+                    bgColor = (if (record.success) WeightHealthyWash else WeightZeroWash).copy(alpha = 0.72f),
+                    rotationDeg = if (record.success) -1.5f else -3f
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            if (record.success) {
+                val secs = ((record.completedAtEpochMs - record.startedAtEpochMs) / 1000L).coerceAtLeast(1L)
+                val customPart = if (record.customPlaylistCounts.isNotEmpty()) {
+                    " · ${record.customPlaylistCounts.size} Custom"
+                } else ""
+                Text(
+                    text = "${record.masterCount} Master · ${record.radioCount} Radio · ${record.tooMuchCount} Songs I Hear Too Much$customPart · ${record.apiCalls} API calls · ${secs}s",
+                    fontFamily = RxMonoFont,
+                    fontSize = 11.sp,
+                    color = RxTextSecondary
+                )
+            } else {
+                Text(
+                    text = record.errorMessage ?: "Unknown error",
+                    style = MaterialTheme.typography.bodySmall.copy(color = WeightZero)
+                )
+            }
+            if (record.warnings.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "${record.warnings.size} warning(s): ${record.warnings.first()}",
+                    style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted)
+                )
+            }
+        }
+        if (showDivider) {
+            PaperTearDivider(compact = true)
+        }
+    }
 }

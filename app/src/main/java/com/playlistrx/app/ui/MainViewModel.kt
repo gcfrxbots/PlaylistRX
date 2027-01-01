@@ -224,7 +224,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         description = custom.description,
                         guard = guard
                     )
-                    val bytes = app.loadCustomCoverBytes(custom.coverId) ?: continue
+                    val bytes = app.loadCustomCoverBytes(custom.coverId, name) ?: continue
                     app.apiClient.uploadManagedPlaylistCover(id, bytes, guard)
                     applied++
                 }

@@ -55,6 +55,7 @@ import com.playlistrx.app.ui.components.PaperSectionRule
 import com.playlistrx.app.ui.components.PaperSignatureFooter
 import com.playlistrx.app.ui.components.PaperStamp
 import com.playlistrx.app.ui.components.PaperTearDivider
+import com.playlistrx.app.ui.components.RunHistoryLedgerRow
 import com.playlistrx.app.ui.components.RxBadgeTag
 import com.playlistrx.app.ui.components.RxPrimaryButton
 import com.playlistrx.app.ui.components.RxScrollingPaperSheet
@@ -406,6 +407,33 @@ fun HomeScreen(
                         snapshot = cache.snapshotForCustom(custom.id),
                         showDivider = cIdx < settings.customPlaylists.lastIndex,
                         onClick = { onOpenCustomPlaylist(custom.id) }
+                    )
+                }
+            }
+
+            // Past 5 runs ledger on Home screen
+            val recentRuns = cache.runHistory.take(5)
+            item {
+                Spacer(Modifier.height(4.dp))
+                PaperSectionRule(
+                    title = "Recent Runs",
+                    subtitle = if (recentRuns.isEmpty()) "No runs recorded yet" else "Last ${recentRuns.size} of ${cache.runHistory.size} runs"
+                )
+            }
+
+            if (recentRuns.isEmpty()) {
+                item {
+                    Text(
+                        text = "Tap Run Now above to generate your [RX] playlists.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = RxTextMuted),
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+            } else {
+                items(recentRuns.size, key = { idx -> "home_run_${recentRuns[idx].id}" }) { idx ->
+                    RunHistoryLedgerRow(
+                        record = recentRuns[idx],
+                        showDivider = idx < recentRuns.lastIndex
                     )
                 }
             }
